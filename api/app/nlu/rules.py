@@ -6,6 +6,9 @@ Handles the short, everyday phrasings people actually say:
 
 And questions: "how much did I spend on food this month", "top categories last month",
 "where did I spend the most in August", "how much is left in my food budget".
+
+And bills and corrections: "remind me to pay rent 15000 on the 5th every month",
+"netflix 649 every month on the 12th", "undo that", "actually it was 200", "change it to cash".
 """
 
 import re
@@ -13,7 +16,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from app.models import AccountKind, CategoryKind
-from app.nlu.raw import Metric, RawCommand
+from app.nlu.raw import CadenceName, Metric, RawCommand
 from app.nlu.vocab import VocabCategory, Vocabulary
 
 _MULTIPLIERS = {
@@ -56,6 +59,60 @@ _QUERY_HINT = re.compile(
     r"\b(?:spending|expenses|expenditure|earnings|income|breakdown|summary|total|so\s+far|"
     r"top\s+\d*\s*(?:categor(?:y|ies)|merchants?|shops?|stores?|places?))\b"
 )
+_UNDO = re.compile(
+    r"^(?:please\s+)?(?:undo|delete|remove|scrap|erase)\b(?:\s+(?:that|it|this|the|my|last|"
+    r"previous|one|1|entry|transaction|expense|payment|item))*\s*$"
+)
+_EDIT = re.compile(
+    r"^(?:(?:no|nope|oops|sorry|wait)\b[\s,]*)*(?:actually\b|(?:change|make|edit|correct|update|"
+    r"fix|set)\s+(?:it|that|this|the\s+last(?:\s+one)?|last(?:\s+one)?|"
+    r"the\s+(?:amount|category|account|date|day|merchant|shop))\b|(?:it|that)\s+was\b)"
+)
+_REMIND = re.compile(
+    r"\bremind(?:er)?\b|\bevery\s+(?:month|week|year|monday|tuesday|wednesday|thursday|friday|"
+    r"saturday|sunday)\b|\b(?:monthly|weekly|yearly|annual)\s+(?:bill|payment|subscription|emi|"
+    r"sip|due)\b|\bdue\s+(?:on|every)\b|\bonce\s+a\s+(?:month|week|year)\b"
+)
+_WEEKLY = re.compile(
+    r"\bevery\s+week\b|\bweekly\b|\bonce\s+a\s+week\b|\bevery\s+(?:monday|tuesday|wednesday|"
+    r"thursday|friday|saturday|sunday)\b"
+)
+_YEARLY = re.compile(r"\bevery\s+year\b|\byearly\b|\bannual(?:ly)?\b|\bonce\s+a\s+year\b")
+_DAY_OF_MONTH = re.compile(
+    r"\b(?:on\s+)?(?:the\s+)?(?P<d>[1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b(?:\s+of\s+(?:every|each|"
+    r"the)\s+month)?|\bon\s+the\s+(?P<d2>[1-9]|[12]\d|3[01])\b(?!\s*(?:k|rs|rupees|lakh))"
+)
+_MONTH_END = re.compile(
+    r"\b(?:at\s+the\s+|by\s+the\s+)?end\s+of\s+(?:the\s+|every\s+|each\s+)?month\b"
+)
+_BILL_NAME = re.compile(
+    r"\b(?:pay|paying|for|about|of)\s+(?:the\s+|my\s+|our\s+)?(?P<n>[a-z][a-z' ]{1,30}?)"
+    r"(?=\s+(?:bill|of|on|every|each|due|by|rs\b|₹|\d|monthly|weekly|yearly|is|which)|\s*$)"
+)
+# Fallback: the first few words once the filler is gone ("sip 5000 every month on the 7th").
+_LEADING_NAME = re.compile(
+    r"^(?:(?:remind\s+me|add|set\s+up|create|new|a|an|to|about|pay|paying|my|the|our|"
+    r"monthly|weekly|yearly)\s+)*(?P<n>[a-z][a-z']*(?:\s+[a-z][a-z']*){0,2}?)"
+    r"(?=\s+(?:bill|of|on|every|each|due|rs\b|₹|monthly|weekly|yearly|once|reminder)|\s*$)"
+)
+_NOT_BILL_NAMES = {"it", "that", "this", "me", "rs", "rupees", "the", "a", "an", "bill", "bills"}
+
+_ORDINALS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7,
+    "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13,
+    "fourteenth": 14, "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18,
+    "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
+}  # fmt: skip
+_ORDINAL_WORDS = re.compile(
+    r"\b(?:(?P<tens>twenty|thirty)[\s-]+)?(?P<o>" + "|".join(_ORDINALS) + r")\b"
+)
+
+
+def _ordinal_to_digits(match: re.Match[str]) -> str:
+    value = _ORDINALS[match["o"]] + {"twenty": 20, "thirty": 30}.get(match["tens"] or "", 0)
+    return f"{value}{'st' if value % 10 == 1 and value != 11 else 'th'}"
+
+
 _ASK_BUDGET = re.compile(r"\bbudgets?\b")
 _ASK_MERCHANTS = re.compile(r"\b(?:merchants?|shops?|stores?|places?|apps?|restaurants?|who)\b")
 _ASK_CATEGORIES = re.compile(
@@ -188,6 +245,7 @@ def _words_to_number(match: re.Match[str]) -> str:
 
 def _normalise(text: str) -> str:
     text = text.lower().replace("₹", " ₹").replace("\u2019", "'")
+    text = _ORDINAL_WORDS.sub(_ordinal_to_digits, text)  # "fifth" -> "5th"
     text = _NUMBER_WORDS.sub(_words_to_number, text)
     text = re.sub(r"(?<=\d),(?=\d)", "", text)  # 1,250 -> 1250
     text = re.sub(r"(?<=\d)(?=(?:rs|k)\b)", " ", text)  # 500rs -> 500 rs
@@ -332,10 +390,139 @@ def _query(t: str, vocab: Vocabulary, today: date) -> RawCommand:
     )
 
 
+def _category_phrase(
+    text: str, vocab: Vocabulary, kind: CategoryKind
+) -> tuple[VocabCategory, str] | None:
+    """Like _category, but also returns the words that matched ("netflix" for Subscriptions)."""
+    best: tuple[int, int, VocabCategory, str] | None = None
+    for category in vocab.of_kind(kind):
+        for phrase in (category.name.lower(), *category.aliases):
+            if phrase and re.search(rf"(?<![\w]){re.escape(phrase)}(?:s|es)?(?![\w])", text):
+                score = (len(phrase), 1 if category.parent else 0, category, phrase)
+                if best is None or score[:2] > best[:2]:
+                    best = score
+    return (best[2], best[3]) if best else None
+
+
+def _next_weekday(text: str, today: date) -> date | None:
+    for index, name in enumerate(_WEEKDAYS):
+        if re.search(rf"\b{name}s?\b", text):
+            return today + timedelta(days=(index - today.weekday()) % 7)
+    return None
+
+
+def _day_in_year(text: str, today: date) -> date | None:
+    """ "3rd march" / "march 3" -> the next such date, today included."""
+    names = "|".join(_MONTHS)
+    match = re.search(
+        rf"\b(?P<d>\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?(?P<m>{names})\b"
+        rf"|\b(?P<m2>{names})\s+(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?\b",
+        text,
+    )
+    if not match:
+        return None
+    month = _MONTHS[match["m"] or match["m2"]]
+    day = int(match["d"] or match["d2"])
+    for year in (today.year, today.year + 1):
+        try:
+            candidate = date(year, month, day)
+        except ValueError:
+            return None
+        if candidate >= today:
+            return candidate
+    return None
+
+
+def _reminder(t: str, vocab: Vocabulary, today: date) -> RawCommand:
+    cadence: CadenceName = (
+        "weekly" if _WEEKLY.search(t) else "yearly" if _YEARLY.search(t) else "monthly"
+    )
+    rest = t
+    day: int | None = None
+    due: date | None = None
+    if cadence == "monthly":
+        if match := _DAY_OF_MONTH.search(t):
+            day = int(match["d"] or match["d2"])
+            rest = t[: match.start()] + " " + t[match.end() :]
+        elif match := _MONTH_END.search(t):
+            day = 31
+            rest = t[: match.start()] + " " + t[match.end() :]
+    elif cadence == "weekly":
+        due = _next_weekday(t, today)
+    else:
+        due = _day_in_year(t, today)
+        rest = _MONTH_NAME.sub(" ", re.sub(r"\b\d{1,2}(?:st|nd|rd|th)\b", " ", t))
+
+    words = _strip_numbers(rest)
+    found = _category_phrase(words, vocab, CategoryKind.EXPENSE)
+    category = found[0] if found else None
+    name = None
+    if match := _BILL_NAME.search(words):
+        candidate = re.sub(r"\s+(?:bill|amount)$", "", match["n"].strip())
+        if candidate not in _NOT_BILL_NAMES and not _REMIND.search(candidate):
+            name = candidate
+    if name is None and found:
+        name = found[1]
+    if name is None and (match := _LEADING_NAME.search(words.strip())):
+        candidate = match["n"].strip()
+        if candidate not in _NOT_BILL_NAMES and not _REMIND.search(candidate):
+            name = candidate
+    if name is None:
+        return RawCommand(tool="clarify", question="What is the bill for? For example “rent”.")
+    if day is None and due is None:
+        when = {
+            "monthly": "Which day of the month is it due? For example “on the 5th”.",
+            "weekly": "Which day of the week is it due?",
+            "yearly": "When is it due each year? For example “on 3rd March”.",
+        }[cadence]
+        return RawCommand(tool="clarify", question=when)
+    return RawCommand(
+        tool="create_reminder",
+        name=name[0].upper() + name[1:],
+        amount=_amount(rest),
+        category=category.name if category else None,
+        account=_account(t, vocab),
+        cadence=cadence,
+        day=day,
+        date=due.isoformat() if due else None,
+    )
+
+
+def _edit(t: str, vocab: Vocabulary, today: date) -> RawCommand:
+    amount = _amount(t)
+    words = _strip_numbers(t)
+    expense = _category(words, vocab, CategoryKind.EXPENSE)
+    income = _category(words, vocab, CategoryKind.INCOME)
+    category = expense or income
+    changed = RawCommand(
+        tool="edit_last",
+        amount=amount,
+        category=category.name if category else None,
+        account=_account(t, vocab),
+        merchant=_merchant(t, category),
+        date=_date(t, today) or ("today" if re.search(r"\btoday\b", t) else None),
+    )
+    if not (
+        changed.amount or changed.category or changed.account or changed.date or changed.merchant
+    ):
+        return RawCommand(
+            tool="clarify",
+            question="What should I change? For example “make it 200” or “it was cash”.",
+        )
+    return changed
+
+
 def parse(text: str, vocab: Vocabulary, today: date) -> RawCommand:
     t = _normalise(text)
     if not t:
         return RawCommand(tool="clarify", question="I didn't catch that. What did you spend?")
+
+    if _UNDO.search(t):
+        return RawCommand(tool="undo_last")
+    if _EDIT.search(t):
+        return _edit(t, vocab, today)
+    if _REMIND.search(t) and not _QUESTION.search(t):
+        return _reminder(t, vocab, today)
 
     amount = _amount(t)
     # Numbers in "last 7 days", "top 5" or "august 2025" are not amounts.

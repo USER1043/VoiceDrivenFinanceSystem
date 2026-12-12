@@ -25,6 +25,8 @@ export default defineConfig({
       workbox: {
         // API responses are never cached: financial data must always be fresh.
         navigateFallbackDenylist: [/^\/api\//],
+        // Bill reminder notifications (Web Push).
+        importScripts: ['push-handler.js'],
       },
     }),
   ],

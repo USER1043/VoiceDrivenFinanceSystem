@@ -129,6 +129,54 @@ def _tools(vocab: Vocabulary) -> list[dict[str, Any]]:
             ["metric", "kind", "category", "merchant", "account", "period"],
         ),
         fn(
+            "create_reminder",
+            "Add a recurring bill to be reminded about (rent, recharge, subscription, EMI, SIP).",
+            {
+                "name": {"type": "string", "description": "Short bill name, e.g. 'Rent'."},
+                "amount": {
+                    **amount,
+                    "description": amount["description"] + " Empty if it varies or was not said.",
+                },
+                "category": {
+                    "type": "string",
+                    "description": f"One of: {', '.join(expense)}; or empty.",
+                },
+                "account": {
+                    "type": "string",
+                    "description": f"One of {', '.join(accounts)}, or empty.",
+                },
+                "cadence": {"type": "string", "enum": ["monthly", "weekly", "yearly"]},
+                "due_date": {
+                    "type": "string",
+                    "description": "Next due date as YYYY-MM-DD, today or later (the 5th of "
+                    "every month -> the next 5th). Empty if the user did not say when.",
+                },
+            },
+            ["name", "amount", "category", "account", "cadence", "due_date"],
+        ),
+        fn(
+            "undo_last",
+            "Delete the most recent entry ('undo', 'delete that', 'remove the last one').",
+            {},
+            [],
+        ),
+        fn(
+            "edit_last",
+            "Correct the most recent entry ('actually it was 200', 'change it to cash', 'it was "
+            "yesterday'). Leave fields empty that should not change.",
+            {
+                "amount": {**amount, "description": amount["description"] + " Empty if unchanged."},
+                "category": {"type": "string", "description": "New category name, or empty."},
+                "account": {
+                    "type": "string",
+                    "description": f"One of {', '.join(accounts)}, or empty.",
+                },
+                "merchant": {"type": "string", "description": "New shop or person, or empty."},
+                "date": {"type": "string", "description": "New date as YYYY-MM-DD, or empty."},
+            },
+            ["amount", "category", "account", "merchant", "date"],
+        ),
+        fn(
             "clarify",
             "Ask one short question when the amount (or a budget's category) is missing.",
             {"question": {"type": "string"}},
@@ -187,6 +235,28 @@ def to_raw(name: str, args: dict[str, Any]) -> RawCommand:
             merchant=_blank(args.get("merchant")),
             account=_blank(args.get("account")),
             period=_blank(args.get("period")),
+        )
+    if name == "create_reminder":
+        cadence = args.get("cadence")
+        return RawCommand(
+            tool="create_reminder",
+            name=_blank(args.get("name")),
+            amount=_blank(args.get("amount")),
+            category=_blank(args.get("category")),
+            account=_blank(args.get("account")),
+            cadence=cadence if cadence in ("weekly", "yearly") else "monthly",
+            date=_blank(args.get("due_date")),
+        )
+    if name == "undo_last":
+        return RawCommand(tool="undo_last")
+    if name == "edit_last":
+        return RawCommand(
+            tool="edit_last",
+            amount=_blank(args.get("amount")),
+            category=_blank(args.get("category")),
+            account=_blank(args.get("account")),
+            merchant=_blank(args.get("merchant")),
+            date=_blank(args.get("date")),
         )
     if name == "clarify":
         return RawCommand(tool="clarify", question=_blank(args.get("question")))

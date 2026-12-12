@@ -6,8 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentUser, RateLimiter, too_many
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import Transaction, User
-from app.money import format_inr
+from app.models import User
 from app.nlu.llm import configured_providers
 from app.nlu.stt import MAX_AUDIO_BYTES, TranscriptionError, transcriber_from_settings
 from app.nlu.vocab import Vocabulary
@@ -21,6 +20,7 @@ from app.schemas import (
     ConfirmIn,
     ConfirmOut,
     PendingActionOut,
+    RecurringOut,
     VoiceStatus,
 )
 from app.services import commands as service
@@ -133,22 +133,13 @@ def confirm_action(
 ) -> ConfirmOut:
     overrides = body.model_dump(exclude_unset=True, mode="json") if body else {}
     done = service.confirm(session, user, action_id, overrides)
-    written = done.written
-    if isinstance(written, Transaction):
-        # Alerts go into the spoken message too, so they are heard, not only seen.
-        message = " ".join(
-            [f"Saved {format_inr(written.amount_paise)}.", *(a.message for a in done.alerts)]
-        )
-        return ConfirmOut(
-            tool="add_transaction",
-            message=message,
-            transaction=to_out(written, user),
-            alerts=done.alerts,
-        )
     return ConfirmOut(
-        tool="set_budget",
-        message=f"Budget set to {format_inr(written.amount_paise)} a month.",
-        budget=BudgetOut.model_validate(written),
+        tool=done.tool,
+        message=done.message,
+        transaction=to_out(done.transaction, user) if done.transaction else None,
+        budget=BudgetOut.model_validate(done.budget) if done.budget else None,
+        recurring=RecurringOut.model_validate(done.rule) if done.rule else None,
+        alerts=done.alerts,
     )
 
 

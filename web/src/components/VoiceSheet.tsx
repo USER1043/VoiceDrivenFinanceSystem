@@ -1,6 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { type AnswerItem, api, type CommandOut, type ConfirmOut, type PendingAction, type VoiceStatus } from '../api'
+import {
+  type AnswerItem,
+  api,
+  type BudgetDraft,
+  type Cadence,
+  type CommandOut,
+  type ConfirmOut,
+  type EntryDraft,
+  type Kind,
+  type PendingAction,
+  type ReminderDraft,
+  type VoiceStatus,
+} from '../api'
 import { fromLocalInput, toLocalInput } from '../dates'
 import { formatINR, paiseToInput, parseRupees } from '../money'
 import { groupedCategories, useAccounts, useCategories } from '../queries'
@@ -22,9 +34,9 @@ type Phase = 'idle' | 'listening' | 'thinking' | 'answered' | 'saved'
 const EXAMPLES = [
   'paid 180 for auto',
   'swiggy 450 yesterday',
-  'set food budget to 6000',
   'how much did I spend on food this month?',
-  'where did my money go last month?',
+  'remind me to pay rent 15000 on the 5th every month',
+  'actually it was 200 · undo that',
 ]
 
 /** The spoken answer, with the numbers behind it: bars, or budget meters. */
@@ -58,6 +70,48 @@ function AnswerCard({ message, items }: { message: string; items: AnswerItem[] }
   )
 }
 
+const CADENCES: { value: Cadence; label: string }[] = [
+  { value: 'monthly', label: 'Every month' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'yearly', label: 'Every year' },
+]
+
+function CategorySelect({
+  value,
+  onChange,
+  kind,
+  required,
+  emptyLabel,
+}: {
+  value: string
+  onChange: (v: string) => void
+  kind: Kind
+  required?: boolean
+  emptyLabel?: string
+}) {
+  const categories = useCategories()
+  const groups = groupedCategories(categories.data ?? [], kind)
+  return (
+    <label className="field">
+      <span>Category</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} required={required}>
+        {emptyLabel && <option value="">{emptyLabel}</option>}
+        {groups.map(({ parent, children }) => [
+          <option key={parent.id} value={parent.id}>
+            {parent.name}
+          </option>,
+          ...children.map((c) => (
+            <option key={c.id} value={c.id}>
+              {'  '}
+              {c.name}
+            </option>
+          )),
+        ])}
+      </select>
+    </label>
+  )
+}
+
 /** The confirm card: every field the parser filled can be corrected before saving. */
 function ProposalCard({
   action,
@@ -70,24 +124,38 @@ function ProposalCard({
   onDone: (out: ConfirmOut) => void
   onCancel: () => void
 }) {
-  const categories = useCategories()
   const accounts = useAccounts()
-  const isTxn = action.tool === 'add_transaction'
-  const [amount, setAmount] = useState(paiseToInput(action.data.amount_paise))
-  const [categoryId, setCategoryId] = useState(action.data.category_id?.toString() ?? '')
-  const [accountId, setAccountId] = useState(isTxn ? action.data.account_id.toString() : '')
-  const [when, setWhen] = useState(() => (isTxn ? toLocalInput(action.data.occurred_at) : ''))
+  const d = action.data as Partial<EntryDraft & ReminderDraft & BudgetDraft>
+  const tool = action.tool
+  const isTxn = tool === 'add_transaction' || tool === 'edit_transaction'
+  const isReminder = tool === 'create_reminder'
+  const [amount, setAmount] = useState(d.amount_paise ? paiseToInput(d.amount_paise) : '')
+  const [categoryId, setCategoryId] = useState(d.category_id?.toString() ?? '')
+  const [accountId, setAccountId] = useState(d.account_id?.toString() ?? '')
+  const [when, setWhen] = useState(() => (isTxn && d.occurred_at ? toLocalInput(d.occurred_at) : ''))
+  const [name, setName] = useState(d.name ?? '')
+  const [due, setDue] = useState(d.next_due_on ?? '')
+  const [cadence, setCadence] = useState<Cadence>(d.cadence ?? 'monthly')
   const paise = parseRupees(amount)
+  // A bill may have no amount (it varies); everything else needs one.
+  const amountOk = tool === 'delete_transaction' || paise !== null || (isReminder && amount.trim() === '')
 
   const confirm = useMutation({
     mutationFn: () => {
       const overrides: Record<string, unknown> = {}
-      if (paise !== null && paise !== action.data.amount_paise) overrides.amount_paise = paise
-      const category = categoryId ? Number(categoryId) : null
-      if (category !== action.data.category_id) overrides.category_id = category
+      if (tool !== 'delete_transaction') {
+        if (paise !== null && paise !== d.amount_paise) overrides.amount_paise = paise
+        const category = categoryId ? Number(categoryId) : null
+        if (category !== (d.category_id ?? null)) overrides.category_id = category
+      }
       if (isTxn) {
-        if (Number(accountId) !== action.data.account_id) overrides.account_id = Number(accountId)
-        if (when !== toLocalInput(action.data.occurred_at)) overrides.occurred_at = fromLocalInput(when)
+        if (Number(accountId) !== d.account_id) overrides.account_id = Number(accountId)
+        if (d.occurred_at && when !== toLocalInput(d.occurred_at)) overrides.occurred_at = fromLocalInput(when)
+      }
+      if (isReminder) {
+        if (name.trim() && name.trim() !== d.name) overrides.name = name.trim()
+        if (due && due !== d.next_due_on) overrides.next_due_on = due
+        if (cadence !== d.cadence) overrides.cadence = cadence
       }
       return api.post<ConfirmOut>(`/pending-actions/${action.id}/confirm`, overrides)
     },
@@ -98,47 +166,57 @@ function ProposalCard({
     onSettled: onCancel,
   })
 
-  const kind = isTxn ? action.data.kind : 'expense'
-  const groups = groupedCategories(categories.data ?? [], kind)
-
   function submit(event: FormEvent) {
     event.preventDefault()
     confirm.mutate()
   }
 
+  const kind: Kind = isTxn && d.kind === 'income' ? 'income' : 'expense'
+  const amountLabel = isReminder
+    ? 'Amount (₹, optional)'
+    : tool === 'set_budget'
+      ? 'Monthly budget (₹)'
+      : kind === 'income'
+        ? 'Received (₹)'
+        : 'Amount (₹)'
+
   return (
     <form className="form proposal" onSubmit={submit}>
       <p className="proposal-message">{message}</p>
-      <div className="field-row">
+      {isReminder && (
         <label className="field">
-          <span>{isTxn && kind === 'income' ? 'Received (₹)' : isTxn ? 'Amount (₹)' : 'Monthly budget (₹)'}</span>
-          <input inputMode="decimal" value={amount} aria-invalid={paise === null} onChange={(e) => setAmount(e.target.value)} />
+          <span>Bill</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
         </label>
-        <label className="field">
-          <span>Category</span>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required={!isTxn}>
-            {isTxn && <option value="">Uncategorised</option>}
-            {groups.map(({ parent, children }) => [
-              <option key={parent.id} value={parent.id}>
-                {parent.name}
-              </option>,
-              ...children.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {'  '}
-                  {c.name}
-                </option>
-              )),
-            ])}
-          </select>
-        </label>
-      </div>
+      )}
+      {tool !== 'delete_transaction' && (
+        <div className="field-row">
+          <label className="field">
+            <span>{amountLabel}</span>
+            <input
+              inputMode="decimal"
+              value={amount}
+              placeholder={isReminder ? 'Varies' : undefined}
+              aria-invalid={!amountOk}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </label>
+          <CategorySelect
+            value={categoryId}
+            onChange={setCategoryId}
+            kind={kind}
+            required={tool === 'set_budget'}
+            emptyLabel={tool === 'set_budget' ? undefined : isReminder ? 'None' : 'Uncategorised'}
+          />
+        </div>
+      )}
       {isTxn && (
         <div className="field-row">
           <label className="field">
             <span>Account</span>
             <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
               {accounts.data
-                ?.filter((a) => !a.archived)
+                ?.filter((a) => !a.archived || a.id === d.account_id)
                 .map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -152,14 +230,36 @@ function ProposalCard({
           </label>
         </div>
       )}
-      {isTxn && action.data.merchant && <p className="muted small">At {action.data.merchant}</p>}
+      {isReminder && (
+        <div className="field-row">
+          <label className="field">
+            <span>Next due</span>
+            <input type="date" value={due} onChange={(e) => setDue(e.target.value)} required />
+          </label>
+          <label className="field">
+            <span>Repeats</span>
+            <select value={cadence} onChange={(e) => setCadence(e.target.value as Cadence)}>
+              {CADENCES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {isTxn && d.merchant && <p className="muted small">At {d.merchant}</p>}
       {confirm.isError && <p className="error">{confirm.error.message}</p>}
       <div className="field-row">
         <button type="button" className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
           Cancel
         </button>
-        <button type="submit" disabled={paise === null || confirm.isPending}>
-          {confirm.isPending ? 'Saving…' : 'Confirm'}
+        <button
+          type="submit"
+          className={tool === 'delete_transaction' ? 'danger' : undefined}
+          disabled={!amountOk || confirm.isPending}
+        >
+          {confirm.isPending ? 'Saving…' : tool === 'delete_transaction' ? 'Delete' : 'Confirm'}
         </button>
       </div>
     </form>
@@ -326,8 +426,13 @@ export default function VoiceSheet({ onClose }: { onClose: () => void }) {
               <>
                 <div className="saved">
                   {/* The spoken message also reads the alerts; they are listed below instead. */}
-                  <p>✓ {saved.transaction ? `Saved ${formatINR(saved.transaction.amount_paise)}.` : saved.message}</p>
-                  {saved.transaction && (
+                  <p>
+                    ✓{' '}
+                    {saved.tool === 'add_transaction' && saved.transaction
+                      ? `Saved ${formatINR(saved.transaction.amount_paise)}.`
+                      : saved.message}
+                  </p>
+                  {saved.tool === 'add_transaction' && saved.transaction && (
                     <button type="button" className="secondary" onClick={() => void undo()}>
                       Undo
                     </button>

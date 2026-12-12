@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
-import { api, type Account, type AccountKind, type Category, type Kind, type Me } from '../api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, useEffect, useState } from 'react'
+import { api, type Account, type AccountKind, type Category, type Kind, type Me, type PushConfig } from '../api'
+import { currentSubscription, disablePush, enablePush, pushSupport } from '../push'
 import AdminPanel from './AdminPanel'
 import { useAccounts, useCategories, useSaveAccount, useSaveCategory } from '../queries'
 import { setSpeakingEnabled, speakingEnabled } from '../voice'
@@ -203,6 +204,60 @@ function VoiceSettings() {
   )
 }
 
+function Reminders() {
+  const config = useQuery({ queryKey: ['push-config'], queryFn: () => api.get<PushConfig>('/push/config') })
+  const support = pushSupport()
+  const [on, setOn] = useState<boolean | null>(null)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    void currentSubscription().then((s) => setOn(Boolean(s)))
+  }, [])
+
+  const toggle = useMutation({
+    mutationFn: async () => {
+      if (on) await disablePush()
+      else await enablePush(config.data?.public_key ?? '')
+    },
+    onSuccess: () => {
+      setOn(!on)
+      setNote('')
+    },
+  })
+  const test = useMutation({
+    mutationFn: () => api.post<{ delivered: number }>('/push/test'),
+    onSuccess: (out) => setNote(out.delivered ? 'Sent. It should appear in a few seconds.' : 'No device received it.'),
+  })
+
+  return (
+    <section className="card">
+      <h2>Bill reminders</h2>
+      {config.data && !config.data.enabled ? (
+        <p className="muted small">Notifications aren't set up on this server yet (see docs/DEPLOY.md, section 9).</p>
+      ) : support === 'needs-install' ? (
+        <p className="muted small">On iPhone, add VoxFin to your Home Screen (Share → Add to Home Screen) and open it from there to turn on reminders.</p>
+      ) : support === 'unsupported' ? (
+        <p className="muted small">This browser can't show notifications.</p>
+      ) : (
+        <>
+          <p className="muted small">Get a notification on this device before a bill is due. Turn it on for each phone you use.</p>
+          <div className="field-row">
+            <button type="button" className={on ? 'secondary' : undefined} onClick={() => toggle.mutate()} disabled={on === null || toggle.isPending || !config.data}>
+              {on ? 'Turn off on this device' : 'Turn on notifications'}
+            </button>
+            {on && (
+              <button type="button" className="secondary" onClick={() => test.mutate()} disabled={test.isPending}>
+                Send a test
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {note && <p className="muted small">{note}</p>}
+      {(toggle.isError || test.isError) && <p className="error">{(toggle.error ?? test.error)?.message}</p>}
+    </section>
+  )
+}
+
 function AccountSection({ me }: { me: Me }) {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -281,6 +336,7 @@ export default function Settings({ me }: { me: Me }) {
   return (
     <>
       <AccountSection me={me} />
+      <Reminders />
       <VoiceSettings />
       <Accounts />
       <Categories />

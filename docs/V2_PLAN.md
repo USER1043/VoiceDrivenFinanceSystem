@@ -114,7 +114,8 @@ PWA (React + Vite + TS)
 | `categories` | name, kind (`expense`/`income`), parent_id, aliases[], archived |
 | `transactions` | kind, amount_paise, occurred_at, account_id, category_id, merchant, note, source (`voice`/`manual`/`import`), raw_text, external_ref (UPI ref for import dedupe) |
 | `budgets` | category_id, period (`monthly`), amount_paise |
-| `recurring_rules` | name, amount_paise, category_id, account_id, cadence, day_of_month, next_due_on, remind_days_before, active |
+| `recurring_rules` | name, amount_paise, category_id, account_id, cadence, day_of_month, next_due_on, remind_days_before, active, reminded_for |
+| `push_subscriptions` | endpoint, p256dh, auth (one per device that turned on notifications), last_sent_at |
 | `pending_actions` | tool name, payload (JSONB), source text, status (`pending`/`confirmed`/`cancelled`/`expired`), expires_at |
 | `audit_log` | action, entity, entity_id, before/after (JSONB) |
 
@@ -161,7 +162,7 @@ GitHub Actions ──nightly──► encrypted pg_dump → artifact (30 days)
 | **M1** ✅ | Manual tracker | CRUD for transactions/categories/accounts/budgets; dashboard; CSV export; usable daily without voice. |
 | **M2** ✅ | Voice entry | Record → Groq STT → tool call → confirm card → saved; fallback chain tested; eval set ≥ 90%. |
 | **M3** ✅ | Queries + budgets | Spending questions answered correctly; budget alerts. |
-| **M4** | Reminders + polish | Recurring rules, Web Push reminders (triggered by a GitHub Actions schedule), voice undo/edit. |
+| **M4** ✅ | Reminders + polish | Recurring rules, Web Push reminders (triggered by a GitHub Actions schedule), voice undo/edit. |
 | **M5** | Statement import | UPI/bank statement import with auto-categorisation and dedupe. |
 
 Building M1 before voice is deliberate: the app is useful early, and real

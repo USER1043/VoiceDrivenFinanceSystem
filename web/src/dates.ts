@@ -45,3 +45,29 @@ export function dayLabel(key: string, today = new Date()): string {
 export function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 }
+
+/** "YYYY-MM-DD" (a date with no time) -> local midnight. */
+export function parseDay(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+export function todayKey(now = new Date()): string {
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** Whole days from today to a due date (negative when overdue). */
+export function daysUntil(key: string, today = new Date()): number {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((parseDay(key).getTime() - start.getTime()) / 86_400_000)
+}
+
+export function dueLabel(key: string, today = new Date()): string {
+  const days = daysUntil(key, today)
+  const date = parseDay(key).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  if (days < 0) return `Overdue since ${date}`
+  if (days === 0) return 'Due today'
+  if (days === 1) return 'Due tomorrow'
+  if (days <= 7) return `Due in ${days} days`
+  return `Due ${date}`
+}

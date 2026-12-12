@@ -280,7 +280,7 @@ button.wide {
   position: fixed;
   inset: auto 0 0 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--bg);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
@@ -884,4 +884,50 @@ button.wide {
 
 .toast button {
   padding: 0.2rem 0.55rem;
+}
+
+.bills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.bill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.bill-main {
+  flex: 1 1 12rem;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+.bill-main:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.bill-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.bill-actions input {
+  width: 7rem;
+}
+
+.bill .error {
+  flex-basis: 100%;
 }

@@ -127,7 +127,8 @@ def test_llm_tool_call_becomes_raw_command():
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert body["messages"][1]["content"] == "swiggy 450"  # only the utterance is sent
     assert {t["function"]["name"] for t in body["tools"]} == {
-        "add_transaction", "set_budget", "query_spending", "clarify", "unsupported"
+        "add_transaction", "set_budget", "query_spending", "create_reminder", "undo_last",
+        "edit_last", "clarify", "unsupported"
     }  # fmt: skip
 
 

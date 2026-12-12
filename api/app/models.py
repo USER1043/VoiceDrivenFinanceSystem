@@ -240,6 +240,23 @@ class RecurringRule(TimestampMixin, Base):
     next_due_on: Mapped[date] = mapped_column(Date)
     remind_days_before: Mapped[int] = mapped_column(default=1)
     active: Mapped[bool] = mapped_column(default=True)
+    # The due date a reminder was last sent for, so each due date is announced once.
+    reminded_for: Mapped[date | None] = mapped_column(Date)
+
+
+class PushSubscription(Base):
+    """A browser that agreed to receive notifications (Web Push)."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    user_agent: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PendingAction(TimestampMixin, Base):

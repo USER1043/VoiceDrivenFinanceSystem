@@ -19,6 +19,7 @@ GitHub Actions ──nightly──► encrypted pg_dump → workflow artifact (3
 | Render | Sleeps after 15 min without traffic; wakes in ~30–60 s. 750 instance-hours/month. | Optional keep-warm ping (step 6). The UI says "waking up" meanwhile. |
 | Render | Free Postgres is deleted after 30 days. | Use Neon for the database. |
 | Groq / Gemini | Free quotas are shared by everyone on your instance. | Per-person command limit (section 5). |
+| Render | No cron jobs on the free plan. | A daily GitHub Actions run triggers bill reminders (section 9). |
 | Neon | 100 compute-hours/month; compute sleeps after 5 min idle. 0.5 GB storage. 6 h point-in-time restore. | `/api/health` never touches the DB, so pings don't keep Neon awake. Nightly backups cover more than 6 h. |
 
 ## 1. Create the Neon database
@@ -155,6 +156,36 @@ To avoid that, create a free job at cron-job.org that requests
 `https://<name>.onrender.com/api/health` every 10 minutes, for example from 07:00 to 00:00 IST.
 That endpoint doesn't touch the database, so Neon still sleeps. About 17 hours/day is
 roughly 520 of Render's 750 free hours.
+
+## 9. Bill reminders (optional, free)
+
+Bills (Bills tab, or say “remind me to pay rent 15000 on the 5th every month”) work without
+this. These steps add phone notifications before a bill is due.
+
+1. Make the keys on your computer and keep the output private:
+
+   ```bash
+   cd api
+   uv run python -m app.push generate-keys   # prints VAPID_PUBLIC_KEY=... and VAPID_PRIVATE_KEY=...
+   ```
+
+2. In Render's **Environment**, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and
+   `REMINDERS_GITHUB_REPO` to your repository as `owner/name`, then redeploy. Don't change the
+   keys later: every phone would have to turn notifications on again.
+3. Nothing to set in GitHub. The **Reminders** workflow asks GitHub for a short-lived signed
+   token, and the app accepts only tokens from that workflow on `main` of the repository you
+   named. If your app isn't at `https://voxfin.onrender.com`, add a repository *variable*
+   (not a secret) `REMINDERS_URL` with its address under **Settings → Secrets and variables →
+   Actions → Variables**.
+4. On each phone: **Settings → Bill reminders → Turn on notifications**, then **Send a test**.
+   On iPhone this only appears once VoxFin is added to the Home Screen and opened from there
+   (iOS 16.4 or later).
+5. **Actions → Reminders → Run workflow** once to check it. After that it runs every morning
+   at 08:45 IST and sends one notification per bill per due date, on the day you chose in the
+   bill ("1 day before" by default). If no phone received it, it tries again the next day.
+
+Using another scheduler instead? Set `CRON_SECRET` in Render and have it `POST
+/api/internal/reminders` with `Authorization: Bearer <that secret>`.
 
 ## Running locally
 

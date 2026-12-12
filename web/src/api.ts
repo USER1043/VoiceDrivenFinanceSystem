@@ -165,9 +165,40 @@ export interface BudgetDraft {
   amount_paise: number
 }
 
+export type Cadence = 'monthly' | 'weekly' | 'yearly'
+
+export interface Recurring {
+  id: number
+  name: string
+  amount_paise: number | null
+  category_id: number | null
+  account_id: number | null
+  cadence: Cadence
+  next_due_on: string // YYYY-MM-DD
+  remind_days_before: number
+  active: boolean
+}
+
+export type RecurringInput = Omit<Recurring, 'id'>
+
+export interface ReminderDraft {
+  name: string
+  amount_paise: number | null
+  category_id: number | null
+  account_id: number | null
+  cadence: Cadence
+  next_due_on: string
+  remind_days_before: number
+}
+
+export type EntryDraft = TransactionDraft & { transaction_id: number }
+
 export type PendingAction =
   | { id: number; tool: 'add_transaction'; data: TransactionDraft; expires_at: string }
+  | { id: number; tool: 'edit_transaction'; data: EntryDraft; expires_at: string }
+  | { id: number; tool: 'delete_transaction'; data: EntryDraft; expires_at: string }
   | { id: number; tool: 'set_budget'; data: BudgetDraft; expires_at: string }
+  | { id: number; tool: 'create_reminder'; data: ReminderDraft; expires_at: string }
 
 export interface BudgetAlert {
   category_id: number
@@ -198,9 +229,15 @@ export interface CommandOut {
 }
 
 export interface ConfirmOut {
-  tool: 'add_transaction' | 'set_budget'
+  tool: PendingAction['tool']
   message: string
   transaction: Transaction | null
   budget: Budget | null
+  recurring: Recurring | null
   alerts: BudgetAlert[]
+}
+
+export interface PushConfig {
+  enabled: boolean
+  public_key: string
 }
