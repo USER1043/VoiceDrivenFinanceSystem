@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ApiError, api, type Me, type Transaction } from './api'
 import AlertToast from './components/AlertToast'
 import TransactionForm from './components/TransactionForm'
@@ -9,6 +9,7 @@ import { currentMonth } from './dates'
 import Login from './Login'
 import Bills from './pages/Bills'
 import Budgets from './pages/Budgets'
+import Import from './pages/Import'
 import ResetPassword from './ResetPassword'
 import Dashboard from './pages/Dashboard'
 import Settings from './pages/Settings'
@@ -21,6 +22,8 @@ function Shell({ me }: { me: Me }) {
   const [editing, setEditing] = useState<Editing>(null)
   const [voice, setVoice] = useState(false)
   const edit = (transaction: Transaction) => setEditing({ transaction })
+  // The statement review has its own action bar where the buttons would sit.
+  const showFabs = useLocation().pathname !== '/import'
 
   return (
     <>
@@ -30,19 +33,22 @@ function Shell({ me }: { me: Me }) {
           <Route path="/transactions" element={<Transactions month={month} setMonth={setMonth} onEdit={edit} />} />
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/bills" element={<Bills />} />
+          <Route path="/import" element={<Import />} />
           <Route path="/settings" element={<Settings me={me} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
-      <div className="fabs">
-        <button type="button" className="fab-small" aria-label="Add transaction manually" onClick={() => setEditing({})}>
-          +
-        </button>
-        <button type="button" className="fab" aria-label="Speak a transaction or ask a question" onClick={() => setVoice(true)}>
-          🎙
-        </button>
-      </div>
+      {showFabs && (
+        <div className="fabs">
+          <button type="button" className="fab-small" aria-label="Add transaction manually" onClick={() => setEditing({})}>
+            +
+          </button>
+          <button type="button" className="fab" aria-label="Speak a transaction or ask a question" onClick={() => setVoice(true)}>
+            🎙
+          </button>
+        </div>
+      )}
 
       <nav className="tabbar" aria-label="Main">
         <NavLink to="/" end>

@@ -241,3 +241,63 @@ export interface PushConfig {
   enabled: boolean
   public_key: string
 }
+
+// ---------- Statement import (M5) ----------
+
+export type ImportStatus = 'new' | 'match' | 'duplicate' | 'transfer'
+
+export interface ImportRow {
+  row: number
+  on: string // YYYY-MM-DD
+  kind: Kind
+  amount_paise: number
+  narration: string
+  merchant: string | null
+  external_ref: string
+  category_id: number | null
+  category_source: 'history' | 'alias' | 'ai' | null
+  status: ImportStatus
+  match: {
+    transaction_id: number
+    occurred_at: string
+    merchant: string | null
+    category_id: number | null
+    account_id: number
+  } | null
+}
+
+export interface ImportPreview {
+  account_id: number
+  filename: string
+  format: string
+  rows: ImportRow[]
+  skipped_lines: number
+  counts: Record<ImportStatus, number>
+}
+
+export interface ImportRowInput {
+  on: string
+  kind: Kind
+  amount_paise: number
+  narration: string
+  merchant: string | null
+  external_ref: string
+  category_id: number | null
+  link_transaction_id: number | null
+}
+
+export interface ImportResult {
+  batch_id: number
+  created: number
+  linked: number
+  duplicates: number
+}
+
+export interface ImportBatch {
+  id: number
+  account_id: number
+  filename: string
+  created_count: number
+  linked_count: number
+  created_at: string
+}

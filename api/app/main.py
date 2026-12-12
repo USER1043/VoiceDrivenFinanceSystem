@@ -18,6 +18,7 @@ from app.routers import (
     commands,
     export,
     health,
+    imports,
     me,
     push,
     recurring,
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
         push,
         summary,
         export,
+        imports,
         commands,
         admin,
     ):

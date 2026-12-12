@@ -278,42 +278,98 @@ class LLMProvider:
     timeout: float
     transport: httpx.BaseTransport | None = None  # injected in tests
 
-    def parse(self, text: str, vocab: Vocabulary, today: date) -> RawCommand:
-        body = {
-            "model": self.model,
-            "temperature": 0,
-            "messages": [
-                {"role": "system", "content": _system_prompt(vocab, today)},
-                {"role": "user", "content": text},
-            ],
-            "tools": _tools(vocab),
-            "tool_choice": "required",
-        }
+    def _tool_call(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                 response = client.post(
                     f"{self.base_url}/chat/completions",
                     headers={"Authorization": f"Bearer {self.api_key}"},
-                    json=body,
+                    json={"model": self.model, "temperature": 0, **body},
                 )
             response.raise_for_status()
             call = response.json()["choices"][0]["message"]["tool_calls"][0]["function"]
             args = json.loads(call["arguments"] or "{}")
             if not isinstance(args, dict):
                 raise ProviderError("tool arguments are not an object")
-            return to_raw(call["name"], args)
+            return str(call["name"]), args
         except ProviderError:
             raise
-        except (
-            httpx.HTTPError,
-            KeyError,
-            IndexError,
-            TypeError,
-            ValueError,
-            ValidationError,
-        ) as exc:
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             # Never include the response body: it may echo the request.
             raise ProviderError(f"{self.name}: {type(exc).__name__}") from exc
+
+    def parse(self, text: str, vocab: Vocabulary, today: date) -> RawCommand:
+        name, args = self._tool_call(
+            {
+                "messages": [
+                    {"role": "system", "content": _system_prompt(vocab, today)},
+                    {"role": "user", "content": text},
+                ],
+                "tools": _tools(vocab),
+                "tool_choice": "required",
+            }
+        )
+        try:
+            return to_raw(name, args)
+        except ValidationError as exc:
+            raise ProviderError(f"{self.name}: {type(exc).__name__}") from exc
+
+    def categorise(self, merchants: list[str], categories: list[str]) -> dict[str, str]:
+        """Best category name for each payee on a bank statement (M5 import).
+
+        Only payee names and category names are sent: no amounts, dates or references.
+        """
+        tool = {
+            "type": "function",
+            "function": {
+                "name": "assign_categories",
+                "description": "Give each payee the best matching category, or empty if unsure.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "payee": {"type": "string"},
+                                    "category": {"type": "string"},
+                                },
+                                "required": ["payee", "category"],
+                                "additionalProperties": False,
+                            },
+                        }
+                    },
+                    "required": ["items"],
+                    "additionalProperties": False,
+                },
+            },
+        }
+        prompt = (
+            "These are payees from an Indian bank statement (UPI, cards, transfers). For each "
+            "one pick the best category from this list, or leave it empty if a person's name "
+            "or unclear: " + "; ".join(categories) + ". Answer with one item per payee."
+        )
+        _, args = self._tool_call(
+            {
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": "\n".join(merchants)},
+                ],
+                "tools": [tool],
+                "tool_choice": "required",
+            }
+        )
+        items = args.get("items")
+        if not isinstance(items, list):
+            raise ProviderError(f"{self.name}: no items")
+        result: dict[str, str] = {}
+        for item in items:
+            if isinstance(item, dict):
+                payee, category = item.get("payee"), item.get("category")
+                if isinstance(payee, str) and isinstance(category, str) and category.strip():
+                    result[payee.strip().lower()] = category.strip()
+        return result
 
 
 def provider_from_settings(settings: Settings, name: str) -> LLMProvider | None:

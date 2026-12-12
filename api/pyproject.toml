@@ -16,6 +16,9 @@ dependencies = [
   "email-validator>=2.1",
   "pywebpush>=2.0",
   "pyjwt[crypto]>=2.9",
+  "pypdf>=7.3.1",
+  "openpyxl>=3.1.5",
+  "xlrd>=2.0.2",
 ]
 
 [dependency-groups]
@@ -51,7 +54,12 @@ testpaths = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "migrations/versions/*" = ["E501"]
+"tests/test_statements.py" = ["E501"]  # real-looking statement lines
 
 [[tool.mypy.overrides]]
 module = ["pywebpush"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["openpyxl", "openpyxl.*", "xlrd"]
 ignore_missing_imports = true
