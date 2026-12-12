@@ -19,6 +19,8 @@ from app.routers import (
     export,
     health,
     me,
+    push,
+    recurring,
     summary,
     transactions,
 )
@@ -48,6 +50,8 @@ def create_app() -> FastAPI:
         categories,
         transactions,
         budgets,
+        recurring,
+        push,
         summary,
         export,
         commands,

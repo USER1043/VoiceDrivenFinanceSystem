@@ -42,3 +42,10 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # Bill reminders (optional): Web Push keys and the daily trigger's shared secret.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false

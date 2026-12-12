@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 8.0
     pending_action_minutes: int = 10
 
+    # ---------- Reminders (M4) ----------
+    # Web Push keys from `uv run python -m app.push generate-keys`. Without them, bills still
+    # work but no notifications are sent.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    # Contact for push services, as mailto: or https:; defaults to the admin's email.
+    vapid_subject: str = ""
+    # Shared secret for the daily reminder trigger (GitHub Actions). Unset disables it.
+    cron_secret: str = ""
+
     # Directory with the built PWA (web/dist). Served at "/" when present.
     web_dist_dir: str = "../web/dist"
 
@@ -72,6 +82,10 @@ class Settings(BaseSettings):
     @property
     def google_enabled(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def push_enabled(self) -> bool:
+        return bool(self.vapid_public_key and self.vapid_private_key)
 
     @property
     def admin_email(self) -> str:

@@ -3,6 +3,7 @@ import type { Transaction } from '../api'
 import BudgetMeter from '../components/BudgetMeter'
 import CategoryBars from '../components/CategoryBars'
 import DailyChart from '../components/DailyChart'
+import DueSoon from '../components/DueSoon'
 import MonthPicker from '../components/MonthPicker'
 import TransactionList from '../components/TransactionList'
 import { formatINR } from '../money'
@@ -47,6 +48,8 @@ export default function Dashboard({
               )}
             </div>
           </section>
+
+          <DueSoon />
 
           {s.budgets.length > 0 && (
             <section className="card">

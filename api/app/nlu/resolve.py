@@ -9,11 +9,11 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from app.models import CategoryKind, TransactionKind
+from app.models import Cadence, CategoryKind, TransactionKind
 from app.money import MAX_AMOUNT_PAISE
 from app.nlu.raw import Metric, RawCommand
 from app.nlu.vocab import VocabAccount, VocabCategory, Vocabulary
-from app.timeutil import MONTH_NAMES
+from app.timeutil import MONTH_NAMES, next_monthly, on_day
 
 
 class TransactionProposal(BaseModel):
@@ -31,10 +31,36 @@ class BudgetProposal(BaseModel):
     amount_paise: int
 
 
+class ReminderProposal(BaseModel):
+    name: str
+    amount_paise: int | None = None
+    category_id: int | None = None
+    account_id: int | None = None
+    cadence: Cadence
+    next_due_on: date
+    remind_days_before: int = 1
+
+
 class Understood(BaseModel):
     status: Literal["proposal"] = "proposal"
-    tool: Literal["add_transaction", "set_budget"]
-    payload: TransactionProposal | BudgetProposal
+    tool: Literal["add_transaction", "set_budget", "create_reminder"]
+    payload: TransactionProposal | BudgetProposal | ReminderProposal
+
+
+class EditChanges(BaseModel):
+    amount_paise: int | None = None
+    category: str | None = None  # resolved later, against the edited entry's kind
+    account_id: int | None = None
+    occurred_at: datetime | None = None
+    merchant: str | None = None
+
+
+class LastEntry(BaseModel):
+    """Undo or correct the most recent entry; the service looks it up."""
+
+    status: Literal["last"] = "last"
+    action: Literal["undo", "edit"]
+    changes: EditChanges = EditChanges()
 
 
 class SpendingQuery(BaseModel):
@@ -61,7 +87,7 @@ class NeedsInput(BaseModel):
     message: str
 
 
-Resolution = Understood | Answerable | NeedsInput
+Resolution = Understood | Answerable | LastEntry | NeedsInput
 
 
 def to_paise(amount: str | None) -> int | None:
@@ -206,6 +232,70 @@ def _when(raw_date: str | None, now: datetime) -> datetime:
     return datetime.combine(day, time(12, 0), tzinfo=now.tzinfo)
 
 
+def due_date(raw: RawCommand, today: date) -> date | None:
+    """The next due date (today or later) from a day of the month or a YYYY-MM-DD date."""
+    cadence = raw.cadence or "monthly"
+    given: date | None = None
+    if raw.date:
+        try:
+            given = date.fromisoformat(raw.date[:10])
+        except ValueError:
+            given = None
+    if cadence == "monthly":
+        day = raw.day if raw.day and 1 <= raw.day <= 31 else (given.day if given else None)
+        return next_monthly(day, today) if day else None
+    if given is None:
+        return None
+    if cadence == "weekly":
+        return given + timedelta(days=7 * max(0, -((given - today).days // 7)))
+    for year in (today.year, today.year + 1):
+        candidate = on_day(year, given.month, given.day)
+        if candidate >= today:
+            return candidate
+    return None
+
+
+def _resolve_reminder(raw: RawCommand, vocab: Vocabulary, today: date) -> Resolution:
+    category = find_category(vocab, raw.category or raw.name, CategoryKind.EXPENSE)
+    name = (raw.name or (category.name if category else "")).strip()[:80]
+    if not name:
+        return NeedsInput(status="clarify", message="What is the bill for? For example “rent”.")
+    due = due_date(raw, today)
+    if due is None:
+        return NeedsInput(
+            status="clarify", message="When is it due? For example “on the 5th of every month”."
+        )
+    account = named_account(vocab, raw.account)
+    return Understood(
+        tool="create_reminder",
+        payload=ReminderProposal(
+            name=name,
+            amount_paise=to_paise(raw.amount),
+            category_id=category.id if category else None,
+            account_id=account.id if account else None,
+            cadence=Cadence(raw.cadence or "monthly"),
+            next_due_on=due,
+        ),
+    )
+
+
+def _resolve_edit(raw: RawCommand, vocab: Vocabulary, now: datetime) -> Resolution:
+    account = named_account(vocab, raw.account)
+    changes = EditChanges(
+        amount_paise=to_paise(raw.amount),
+        category=(raw.category or "").strip() or None,
+        account_id=account.id if account else None,
+        occurred_at=now if raw.date == "today" else _when(raw.date, now) if raw.date else None,
+        merchant=(raw.merchant or "").strip()[:120] or None,
+    )
+    if not changes.model_dump(exclude_none=True):
+        return NeedsInput(
+            status="clarify",
+            message="What should I change? For example “make it 200” or “it was cash”.",
+        )
+    return LastEntry(action="edit", changes=changes)
+
+
 def resolve(raw: RawCommand, vocab: Vocabulary, now: datetime) -> Resolution:
     if raw.tool in ("clarify", "unsupported"):
         fallback = "Could you say that again?" if raw.tool == "clarify" else "I can't do that yet."
@@ -213,6 +303,12 @@ def resolve(raw: RawCommand, vocab: Vocabulary, now: datetime) -> Resolution:
 
     if raw.tool == "query_spending":
         return _resolve_query(raw, vocab, now.date())
+    if raw.tool == "create_reminder":
+        return _resolve_reminder(raw, vocab, now.date())
+    if raw.tool == "undo_last":
+        return LastEntry(action="undo")
+    if raw.tool == "edit_last":
+        return _resolve_edit(raw, vocab, now)
 
     amount = to_paise(raw.amount)
 

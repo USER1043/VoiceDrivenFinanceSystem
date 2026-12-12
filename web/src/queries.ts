@@ -4,6 +4,8 @@ import {
   type Account,
   type Budget,
   type Category,
+  type Recurring,
+  type RecurringInput,
   type Summary,
   type Transaction,
   type TransactionInput,
@@ -13,6 +15,7 @@ import {
 import { showAlerts } from './alerts'
 
 export const keys = {
+  recurring: ['recurring'] as const,
   accounts: ['accounts'] as const,
   categories: ['categories'] as const,
   budgets: ['budgets'] as const,
@@ -139,4 +142,63 @@ export function groupedCategories(categories: Category[], kind: Category['kind']
     parent,
     children: visible.filter((c) => c.parent_id === parent.id),
   }))
+}
+
+// ---------- Recurring bills ----------
+
+export const useRecurring = () =>
+  useQuery({ queryKey: keys.recurring, queryFn: () => api.get<Recurring[]>('/recurring') })
+
+function useInvalidateBills() {
+  const client = useQueryClient()
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: keys.recurring }),
+      client.invalidateQueries({ queryKey: ['transactions'] }),
+      client.invalidateQueries({ queryKey: ['summary'] }),
+    ])
+}
+
+export function useSaveRecurring() {
+  const invalidate = useInvalidateBills()
+  return useMutation({
+    mutationFn: ({ id, data }: { id?: number; data: Partial<RecurringInput> }) =>
+      id === undefined ? api.post<Recurring>('/recurring', data) : api.patch<Recurring>(`/recurring/${id}`, data),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteRecurring() {
+  const invalidate = useInvalidateBills()
+  return useMutation({ mutationFn: (id: number) => api.delete(`/recurring/${id}`), onSuccess: invalidate })
+}
+
+/** "Paid" logs today's expense and moves the bill to its next due date; "skip" only moves it. */
+export function useBillAction() {
+  const invalidate = useInvalidateBills()
+  return useMutation({
+    mutationFn: async ({
+      id,
+      action,
+      amount,
+    }: {
+      id: number
+      action: 'paid' | 'skip'
+      amount?: number
+    }): Promise<TransactionSaved | null> => {
+      if (action === 'skip') {
+        await api.post<Recurring>(`/recurring/${id}/skip`)
+        return null
+      }
+      const out = await api.post<{ transaction: TransactionSaved }>(
+        `/recurring/${id}/paid`,
+        amount ? { amount_paise: amount } : {},
+      )
+      return out.transaction
+    },
+    onSuccess: (saved) => {
+      if (saved) showAlerts(saved.alerts)
+      return invalidate()
+    },
+  })
 }

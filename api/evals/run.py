@@ -20,6 +20,8 @@ from app.nlu.raw import RawCommand
 from app.nlu.resolve import (
     Answerable,
     BudgetProposal,
+    LastEntry,
+    ReminderProposal,
     TransactionProposal,
     Understood,
     resolve,
@@ -59,9 +61,33 @@ def describe(raw: RawCommand, vocab: Vocabulary) -> dict[str, object]:
             "account": account,
             "period": q.label,
         }
+    if isinstance(result, LastEntry):
+        if result.action == "undo":
+            return {"tool": "undo_last"}
+        changes = result.changes
+        account = next((a.name for a in vocab.accounts if a.id == changes.account_id), None)
+        return {
+            "tool": "edit_last",
+            "amount_paise": changes.amount_paise,
+            "category": changes.category,
+            "account": account,
+            "days_ago": (NOW.date() - changes.occurred_at.date()).days
+            if changes.occurred_at
+            else None,
+        }
     if not isinstance(result, Understood):
         return {"tool": result.status}
     payload = result.payload
+    if isinstance(payload, ReminderProposal):
+        category = vocab.category(payload.category_id) if payload.category_id else None
+        return {
+            "tool": "create_reminder",
+            "name": payload.name,
+            "amount_paise": payload.amount_paise,
+            "category": category.name if category else None,
+            "cadence": payload.cadence.value,
+            "due": payload.next_due_on.isoformat(),
+        }
     got: dict[str, object] = {"tool": result.tool, "amount_paise": payload.amount_paise}
     category = vocab.category(payload.category_id) if payload.category_id else None
     got["category"] = category.name if category else None

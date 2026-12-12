@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentMonth, dayLabel, fromLocalInput, shiftMonth, toLocalInput } from './dates'
+import { currentMonth, dayLabel, dueLabel, fromLocalInput, shiftMonth, toLocalInput } from './dates'
 
 describe('months', () => {
   it('formats the current month', () => {
@@ -27,5 +27,18 @@ describe('dayLabel', () => {
   it('names today and yesterday', () => {
     expect(dayLabel('2026-09-15', today)).toBe('Today')
     expect(dayLabel('2026-09-14', today)).toBe('Yesterday')
+  })
+})
+
+describe('due dates', () => {
+  const today = new Date(2026, 11, 12, 22, 30) // late evening still counts as the 12th
+  it.each([
+    ['2026-12-10', 'Overdue since 10 Dec'],
+    ['2026-12-12', 'Due today'],
+    ['2026-12-13', 'Due tomorrow'],
+    ['2026-12-19', 'Due in 7 days'],
+    ['2027-01-05', 'Due 5 Jan'],
+  ])('%s -> %s', (key, label) => {
+    expect(dueLabel(key, today)).toBe(label)
   })
 })

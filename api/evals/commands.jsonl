@@ -151,3 +151,25 @@
 {"text": "total income this year", "tool": "query_spending", "metric": "total", "kind": "income", "period": "this year"}
 {"text": "how much did I receive from mom", "tool": "query_spending", "metric": "total", "kind": "income", "merchant": "mom"}
 {"text": "did I spend a lot on eating out last week", "tool": "query_spending", "metric": "total", "category": "Eating out", "period": "last week", "kind": "expense"}
+{"text": "remind me to pay rent 15000 on the 5th every month", "tool": "create_reminder", "name": "Rent", "amount_paise": 1500000, "category": "Rent", "cadence": "monthly", "due": "2026-10-05"}
+{"text": "netflix 649 every month on the 12th", "tool": "create_reminder", "name": "Netflix", "amount_paise": 64900, "category": "Subscriptions", "due": "2026-10-12"}
+{"text": "add a monthly bill for wifi 799 on 20th", "tool": "create_reminder", "name": "Wifi", "amount_paise": 79900, "category": "Mobile & internet"}
+{"text": "remind me about the electricity bill every month on the tenth", "tool": "create_reminder", "name": "Electricity", "amount_paise": null, "due": "2026-10-10"}
+{"text": "remind me to pay the maid 3000 on the first of every month", "tool": "create_reminder", "name": "Maid", "amount_paise": 300000, "due": "2026-10-01"}
+{"text": "spotify 119 due on the 3rd every month", "tool": "create_reminder", "name": "Spotify", "category": "Subscriptions", "due": "2026-10-03"}
+{"text": "sip 5000 every month on the 7th", "tool": "create_reminder", "amount_paise": 500000, "due": "2026-10-07"}
+{"text": "remind me to recharge my phone 299 every month on the 25th", "tool": "create_reminder", "amount_paise": 29900, "category": "Mobile & internet", "due": "2026-10-25"}
+{"text": "pay the cook 500 every saturday", "tool": "create_reminder", "name": "Cook", "cadence": "weekly", "due": "2026-10-03"}
+{"text": "remind me about car insurance every year on 3rd march", "tool": "create_reminder", "name": "Car insurance", "cadence": "yearly", "due": "2027-03-03"}
+{"text": "remind me to pay rent at the end of every month", "tool": "create_reminder", "name": "Rent", "due": "2026-10-31"}
+{"text": "gym 1500 every month", "tool": "clarify"}
+{"text": "undo", "tool": "undo_last"}
+{"text": "undo that", "tool": "undo_last"}
+{"text": "delete the last one", "tool": "undo_last"}
+{"text": "remove my last entry", "tool": "undo_last"}
+{"text": "actually it was 200", "tool": "edit_last", "amount_paise": 20000}
+{"text": "make that 250", "tool": "edit_last", "amount_paise": 25000}
+{"text": "change it to cash", "tool": "edit_last", "account": "Cash", "amount_paise": null}
+{"text": "no it was yesterday", "tool": "edit_last", "days_ago": 1}
+{"text": "change the category to groceries", "tool": "edit_last", "category": "Groceries"}
+{"text": "oops it was 120 on gpay", "tool": "edit_last", "amount_paise": 12000, "account": "UPI"}

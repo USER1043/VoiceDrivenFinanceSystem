@@ -7,6 +7,7 @@ import TransactionForm from './components/TransactionForm'
 import VoiceSheet from './components/VoiceSheet'
 import { currentMonth } from './dates'
 import Login from './Login'
+import Bills from './pages/Bills'
 import Budgets from './pages/Budgets'
 import ResetPassword from './ResetPassword'
 import Dashboard from './pages/Dashboard'
@@ -28,6 +29,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/" element={<Dashboard month={month} setMonth={setMonth} onEdit={edit} />} />
           <Route path="/transactions" element={<Transactions month={month} setMonth={setMonth} onEdit={edit} />} />
           <Route path="/budgets" element={<Budgets />} />
+          <Route path="/bills" element={<Bills />} />
           <Route path="/settings" element={<Settings me={me} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -48,6 +50,7 @@ function Shell({ me }: { me: Me }) {
         </NavLink>
         <NavLink to="/transactions">Transactions</NavLink>
         <NavLink to="/budgets">Budgets</NavLink>
+        <NavLink to="/bills">Bills</NavLink>
         <NavLink to="/settings">Settings</NavLink>
       </nav>
 

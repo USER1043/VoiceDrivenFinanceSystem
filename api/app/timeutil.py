@@ -1,3 +1,4 @@
+import calendar
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -44,3 +45,17 @@ def days_in_month(month: str) -> int:
 
 def previous_month(month: str) -> str:
     return (month_start(month) - timedelta(days=1)).strftime("%Y-%m")
+
+
+def on_day(year: int, month: int, day: int) -> date:
+    """The given day of a month, or the month's last day (a bill on the 31st is due 30 Apr)."""
+    return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def next_monthly(day: int, today: date) -> date:
+    """The next date (today included) that falls on `day` of a month."""
+    due = on_day(today.year, today.month, day)
+    if due >= today:
+        return due
+    year, month = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+    return on_day(year, month, day)

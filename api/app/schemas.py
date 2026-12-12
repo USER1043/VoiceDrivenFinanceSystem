@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from app.models import AccountKind, CategoryKind, TransactionKind, TransactionSource
+from app.models import AccountKind, Cadence, CategoryKind, TransactionKind, TransactionSource
 from app.money import MAX_AMOUNT_PAISE
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -158,6 +158,57 @@ class BudgetIn(BaseModel):
     amount_paise: Paise
 
 
+# ---------- Recurring bills (M4) ----------
+
+RemindDays = Annotated[int, Field(ge=0, le=30)]
+
+
+class RecurringOut(ORM):
+    id: int
+    name: str
+    amount_paise: int | None
+    category_id: int | None
+    account_id: int | None
+    cadence: Cadence
+    next_due_on: date
+    remind_days_before: int
+    active: bool
+
+
+class RecurringIn(BaseModel):
+    name: Name
+    amount_paise: Paise | None = None  # None for bills that vary (electricity)
+    category_id: int | None = None
+    account_id: int | None = None
+    cadence: Cadence = Cadence.MONTHLY
+    next_due_on: date
+    remind_days_before: RemindDays = 1
+    active: bool = True
+
+
+class RecurringPatch(BaseModel):
+    """Only fields that are sent are changed; send `amount_paise: null` for a varying bill."""
+
+    name: Name | None = None
+    amount_paise: Paise | None = None
+    category_id: int | None = None
+    account_id: int | None = None
+    cadence: Cadence | None = None
+    next_due_on: date | None = None
+    remind_days_before: RemindDays | None = None
+    active: bool | None = None
+
+
+class PaidIn(BaseModel):
+    amount_paise: Paise | None = None  # this time's amount, if different or the bill varies
+    account_id: int | None = None
+
+
+class PaidOut(BaseModel):
+    transaction: TransactionSaved
+    rule: RecurringOut
+
+
 # ---------- Summary ----------
 
 
@@ -202,9 +253,14 @@ class CommandIn(BaseModel):
     via: Literal["voice", "text"] = "text"
 
 
+ActionTool = Literal[
+    "add_transaction", "set_budget", "create_reminder", "delete_transaction", "edit_transaction"
+]
+
+
 class PendingActionOut(BaseModel):
     id: int
-    tool: Literal["add_transaction", "set_budget"]
+    tool: ActionTool
     data: dict[str, Any]
     expires_at: datetime
 
@@ -238,13 +294,19 @@ class ConfirmIn(BaseModel):
     account_id: int | None = None
     occurred_at: AwareDatetime | None = None
     merchant: Merchant | None = None
+    # Bills (create_reminder)
+    name: Name | None = None
+    cadence: Cadence | None = None
+    next_due_on: date | None = None
+    remind_days_before: RemindDays | None = None
 
 
 class ConfirmOut(BaseModel):
-    tool: Literal["add_transaction", "set_budget"]
+    tool: ActionTool
     message: str
     transaction: TransactionOut | None = None
     budget: BudgetOut | None = None
+    recurring: RecurringOut | None = None
     alerts: list[BudgetAlert] = []
 
 

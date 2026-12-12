@@ -32,6 +32,9 @@ def understand(
         "add_transaction",
         "set_budget",
         "query_spending",
+        "create_reminder",
+        "undo_last",
+        "edit_last",
     ):
         # A cautious model refused something the rules understand ("chai 20"): take the rules.
         raw, parser = fallback, "rules"
