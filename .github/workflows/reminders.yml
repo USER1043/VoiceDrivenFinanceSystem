@@ -1,16 +1,17 @@
 name: Reminders
 
 # Once a day, asks the app to send bill reminders (Web Push). Render's free plan has no cron,
-# so GitHub's scheduler does the waking. Needs repository secrets REMINDERS_URL (the app's
-# https://...onrender.com address) and CRON_SECRET (the same value as the app's CRON_SECRET).
-# Set-up: docs/DEPLOY.md, section 9.
+# so GitHub's scheduler does the waking. No secrets: the job proves who it is with a short-lived
+# GitHub OIDC token, and the app only accepts tokens from this workflow on main in the repository
+# named by its REMINDERS_GITHUB_REPO setting. Set-up: docs/DEPLOY.md, section 9.
 
 on:
   schedule:
     - cron: "15 3 * * *"  # 08:45 IST
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  id-token: write  # lets the job ask GitHub for the OIDC token; grants nothing else
 
 jobs:
   remind:
@@ -19,17 +20,16 @@ jobs:
     steps:
       - name: Send due reminders
         env:
-          URL: ${{ secrets.REMINDERS_URL }}
-          SECRET: ${{ secrets.CRON_SECRET }}
+          URL: ${{ vars.REMINDERS_URL || 'https://voxfin.onrender.com' }}
         run: |
           set -euo pipefail
-          if [ -z "$URL" ] || [ -z "$SECRET" ]; then
-            echo "::notice::Reminder secrets not configured; skipping."
-            exit 0
-          fi
-          # Wake the free instance first (it can take a minute), then trigger the run.
+          # Wake the free instance first (it can take a minute).
           curl -fsS --retry 6 --retry-delay 20 --retry-all-errors --max-time 90 \
             "${URL%/}/api/health" > /dev/null
+          # Fetched after the wake-up so the token (valid for a few minutes) is fresh.
+          TOKEN=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=voxfin-reminders" | jq -r .value)
+          echo "::add-mask::$TOKEN"
           curl -fsS --retry 3 --retry-delay 15 --retry-all-errors --max-time 120 -X POST \
-            -H "Authorization: Bearer $SECRET" "${URL%/}/api/internal/reminders"
+            -H "Authorization: Bearer $TOKEN" "${URL%/}/api/internal/reminders"
           echo

@@ -42,10 +42,11 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      # Bill reminders (optional): Web Push keys and the daily trigger's shared secret.
+      # Bill reminders (optional): Web Push keys, and the repo (owner/name) whose
+      # reminders.yml workflow may trigger the daily run.
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY
         sync: false
-      - key: CRON_SECRET
+      - key: REMINDERS_GITHUB_REPO
         sync: false

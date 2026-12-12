@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app import github_oidc
 from app.auth import CurrentUser
 from app.config import Settings, get_settings
 from app.db import get_session
@@ -98,17 +99,26 @@ def test_notification(user: CurrentUser, session: DB, settings: Config) -> TestO
     return TestOut(delivered=delivered)
 
 
+def _trusted_trigger(authorization: str, settings: Settings) -> bool:
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return False
+    if settings.reminders_github_repo and token.count(".") == 2:
+        return github_oidc.is_reminder_workflow(token, settings.reminders_github_repo)
+    return bool(settings.cron_secret) and secrets.compare_digest(
+        token.encode(), settings.cron_secret.encode()
+    )
+
+
 @router.post("/internal/reminders", response_model=ReminderRunOut)
 def run_reminders(
     session: DB,
     settings: Config,
     authorization: Annotated[str, Header()] = "",
 ) -> ReminderRunOut:
-    """Called once a day by the scheduled GitHub Actions workflow, with the cron secret."""
-    expected = f"Bearer {settings.cron_secret}"
-    if not settings.cron_secret or not secrets.compare_digest(
-        authorization.encode(), expected.encode()
-    ):
+    """Called once a day by the scheduled GitHub Actions workflow (its OIDC token), or by any
+    other scheduler that sends the CRON_SECRET."""
+    if not _trusted_trigger(authorization, settings):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
     if not settings.push_enabled:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Notifications are not set up")

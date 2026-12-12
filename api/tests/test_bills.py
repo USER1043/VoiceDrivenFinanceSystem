@@ -290,3 +290,70 @@ def test_cron_rejects_odd_headers(client, seeded, push_keys):
         "/api/internal/reminders", headers={"Authorization": "Bearer s3crét".encode("latin-1")}
     )
     assert response.status_code == 404
+
+
+# ---------- GitHub OIDC trigger ----------
+
+REPO = "USER1043/VoiceDrivenFinanceSystem"
+
+
+@pytest.fixture
+def github(monkeypatch, client):
+    """A stand-in for GitHub's signing key, and settings that trust REPO's workflow."""
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from app import github_oidc
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(github_oidc, "signing_key", lambda token: key.public_key())
+    client.app.dependency_overrides[get_settings] = lambda: make_settings(
+        vapid_public_key="BPublic", vapid_private_key="private", reminders_github_repo=REPO
+    )
+
+    def token(signer=key, **overrides):
+        now = int(time.time())
+        claims = {
+            "iss": github_oidc.ISSUER,
+            "aud": github_oidc.AUDIENCE,
+            "iat": now,
+            "exp": now + 300,
+            "repository": REPO,
+            "ref": "refs/heads/main",
+            "workflow_ref": f"{REPO}/.github/workflows/reminders.yml@refs/heads/main",
+            "event_name": "schedule",
+            **overrides,
+        }
+        return jwt.encode(claims, signer, algorithm="RS256")
+
+    return token
+
+
+def test_github_workflow_token_triggers_reminders(client, seeded, github, sent):
+    assert _run(client, github()).status_code == 200
+    assert _run(client, github(event_name="workflow_dispatch")).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"repository": "someone/else"},
+        {"ref": "refs/heads/feature"},
+        {"workflow_ref": f"{REPO}/.github/workflows/ci.yml@refs/heads/main"},
+        {"event_name": "pull_request"},
+        {"aud": "something-else"},
+        {"iss": "https://example.com"},
+        {"exp": 1},
+    ],
+)
+def test_other_tokens_are_refused(client, seeded, github, sent, overrides):
+    assert _run(client, github(**overrides)).status_code == 404
+
+
+def test_token_signed_by_someone_else_is_refused(client, seeded, github, sent):
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    forger = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    assert _run(client, github(signer=forger)).status_code == 404

@@ -54,7 +54,10 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     # Contact for push services, as mailto: or https:; defaults to the admin's email.
     vapid_subject: str = ""
-    # Shared secret for the daily reminder trigger (GitHub Actions). Unset disables it.
+    # Who may trigger the daily reminder run. Either the GitHub repository (owner/name) whose
+    # reminders.yml workflow calls in with GitHub's signed OIDC token (no secret to share),
+    # or a shared secret for another scheduler. With neither set, the trigger is off.
+    reminders_github_repo: str = ""
     cron_secret: str = ""
 
     # Directory with the built PWA (web/dist). Served at "/" when present.

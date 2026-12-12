@@ -167,20 +167,25 @@ this. These steps add phone notifications before a bill is due.
    ```bash
    cd api
    uv run python -m app.push generate-keys   # prints VAPID_PUBLIC_KEY=... and VAPID_PRIVATE_KEY=...
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # a CRON_SECRET
    ```
 
-2. In Render's **Environment**, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET`,
-   then redeploy. Don't change the keys later: every phone would have to turn notifications
-   on again.
-3. In GitHub, **Settings → Secrets and variables → Actions**, add `REMINDERS_URL`
-   (`https://<name>.onrender.com`) and `CRON_SECRET` (the same value as in Render).
+2. In Render's **Environment**, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and
+   `REMINDERS_GITHUB_REPO` to your repository as `owner/name`, then redeploy. Don't change the
+   keys later: every phone would have to turn notifications on again.
+3. Nothing to set in GitHub. The **Reminders** workflow asks GitHub for a short-lived signed
+   token, and the app accepts only tokens from that workflow on `main` of the repository you
+   named. If your app isn't at `https://voxfin.onrender.com`, add a repository *variable*
+   (not a secret) `REMINDERS_URL` with its address under **Settings → Secrets and variables →
+   Actions → Variables**.
 4. On each phone: **Settings → Bill reminders → Turn on notifications**, then **Send a test**.
    On iPhone this only appears once VoxFin is added to the Home Screen and opened from there
    (iOS 16.4 or later).
 5. **Actions → Reminders → Run workflow** once to check it. After that it runs every morning
    at 08:45 IST and sends one notification per bill per due date, on the day you chose in the
    bill ("1 day before" by default). If no phone received it, it tries again the next day.
+
+Using another scheduler instead? Set `CRON_SECRET` in Render and have it `POST
+/api/internal/reminders` with `Authorization: Bearer <that secret>`.
 
 ## Running locally
 
