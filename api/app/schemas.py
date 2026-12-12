@@ -313,3 +313,77 @@ class ConfirmOut(BaseModel):
 class VoiceStatus(BaseModel):
     server_stt: bool
     llm: list[str]
+
+
+# ---------- Statement import (M5) ----------
+
+ImportStatus = Literal["new", "match", "duplicate", "transfer"]
+
+
+class ImportMatch(BaseModel):
+    """An entry already in the app (logged by voice or by hand) that looks like this line."""
+
+    transaction_id: int
+    occurred_at: datetime
+    merchant: str | None
+    category_id: int | None
+    account_id: int
+
+
+class ImportRow(BaseModel):
+    row: int
+    on: date
+    kind: TransactionKind
+    amount_paise: int
+    narration: str
+    merchant: str | None
+    external_ref: str
+    category_id: int | None
+    category_source: Literal["history", "alias", "ai"] | None
+    status: ImportStatus
+    match: ImportMatch | None = None
+
+
+class ImportPreview(BaseModel):
+    account_id: int
+    filename: str
+    format: str
+    rows: list[ImportRow]
+    skipped_lines: int
+    counts: dict[ImportStatus, int]
+
+
+class ImportRowIn(BaseModel):
+    on: date
+    kind: TransactionKind
+    amount_paise: Paise
+    narration: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    merchant: Merchant | None = None
+    external_ref: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ]
+    category_id: int | None = None
+    # Link the line to this existing entry instead of adding a new one.
+    link_transaction_id: int | None = None
+
+
+class ImportCommit(BaseModel):
+    account_id: int
+    filename: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    rows: Annotated[list[ImportRowIn], Field(min_length=1, max_length=3000)]
+
+
+class ImportResult(BaseModel):
+    batch_id: int
+    created: int
+    linked: int
+    duplicates: int
+
+
+class ImportBatchOut(ORM):
+    id: int
+    account_id: int
+    filename: str
+    created_count: int
+    linked_count: int
+    created_at: datetime

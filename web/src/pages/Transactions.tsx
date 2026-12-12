@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { Transaction } from '../api'
 import MonthPicker from '../components/MonthPicker'
 import TransactionList from '../components/TransactionList'
@@ -64,6 +64,10 @@ export default function Transactions({
         </select>
         <input type="search" placeholder="Search merchant or note" aria-label="Search" value={q} onChange={(e) => setParam('q', e.target.value)} />
       </div>
+
+      <p className="small">
+        <Link to="/import">Import a bank statement</Link>
+      </p>
 
       {list.isError && <p className="error">{list.error.message}</p>}
       {list.data && (

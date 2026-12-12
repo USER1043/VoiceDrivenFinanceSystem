@@ -197,6 +197,26 @@ class Transaction(TimestampMixin, Base):
     )
     raw_text: Mapped[str | None] = mapped_column(Text)
     external_ref: Mapped[str | None] = mapped_column(String(64))
+    # The statement import that created this row, so a whole import can be undone.
+    import_batch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("import_batches.id", ondelete="SET NULL"), index=True
+    )
+
+
+class ImportBatch(Base):
+    """One confirmed bank statement import (M5)."""
+
+    __tablename__ = "import_batches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    filename: Mapped[str] = mapped_column(String(200))
+    created_count: Mapped[int] = mapped_column(default=0)
+    # Existing entries (logged by voice or by hand) that were matched to a statement line and
+    # given its reference; undoing the import clears those references again.
+    linked_ids: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Budget(TimestampMixin, Base):

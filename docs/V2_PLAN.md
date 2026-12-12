@@ -79,6 +79,9 @@ Rules:
   a confirm writes data.
 - Only the utterance plus the list of category/account names is sent to the
   LLM — never history, balances or account numbers.
+- Statement import (M5) may ask the LLM to categorise payees it couldn't place from
+  history or aliases; only payee names and category names are sent, never amounts,
+  dates or references.
 - Gemini's free tier may use prompts to improve products; that is why it is the
   fallback, not the primary.
 - Expected usage ≈ 30 commands/day ≈ 60 API calls/day — far inside all limits.
@@ -117,6 +120,7 @@ PWA (React + Vite + TS)
 | `recurring_rules` | name, amount_paise, category_id, account_id, cadence, day_of_month, next_due_on, remind_days_before, active, reminded_for |
 | `push_subscriptions` | endpoint, p256dh, auth (one per device that turned on notifications), last_sent_at |
 | `pending_actions` | tool name, payload (JSONB), source text, status (`pending`/`confirmed`/`cancelled`/`expired`), expires_at |
+| `import_batches` | account_id, filename, created_count, linked_ids (entries matched to a statement line); transactions point back with import_batch_id so an import can be undone |
 | `audit_log` | action, entity, entity_id, before/after (JSONB) |
 
 ## 6. Deployment (free)
@@ -163,7 +167,7 @@ GitHub Actions ──nightly──► encrypted pg_dump → artifact (30 days)
 | **M2** ✅ | Voice entry | Record → Groq STT → tool call → confirm card → saved; fallback chain tested; eval set ≥ 90%. |
 | **M3** ✅ | Queries + budgets | Spending questions answered correctly; budget alerts. |
 | **M4** ✅ | Reminders + polish | Recurring rules, Web Push reminders (triggered by a GitHub Actions schedule), voice undo/edit. |
-| **M5** | Statement import | UPI/bank statement import with auto-categorisation and dedupe. |
+| **M5** ✅ | Statement import | UPI/bank statement import with auto-categorisation and dedupe. |
 
 Building M1 before voice is deliberate: the app is useful early, and real
 entries become the eval data for M2.
@@ -173,4 +177,7 @@ entries become the eval data for M2.
 - [ ] Neon + Render accounts; deploy following `docs/DEPLOY.md`.
 - [ ] Backup secrets in GitHub; run one backup and one test restore.
 - [ ] Optional: API keys from Groq console and Google AI Studio (voice works without them).
-- [ ] Which bank(s) the statements come from (M5 parser formats).
+- [ ] Which bank(s) the statements come from. M5 recognises columns from the header row
+  (date, narration/description/particulars, withdrawal/deposit or amount + Dr/Cr), so most
+  Indian bank CSV/Excel exports work; text PDFs are read line by line. Add a sample of a real
+  export to `api/tests/test_statements.py` if one is misread.
