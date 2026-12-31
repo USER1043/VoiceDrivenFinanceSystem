@@ -88,7 +88,7 @@ export default function TransactionForm({
             inputMode="decimal"
             autoComplete="off"
             placeholder="0"
-            autoFocus={!transaction}
+            data-autofocus={transaction ? undefined : true}
             required
             value={amount}
             aria-invalid={amount !== '' && paise === null}
@@ -96,30 +96,29 @@ export default function TransactionForm({
           />
         </label>
 
-        <label className="field">
-          <span>Category</span>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">Uncategorised</option>
-            {groups.map(({ parent, children }) =>
-              children.length ? (
-                <optgroup key={parent.id} label={parent.name}>
-                  <option value={parent.id}>{parent.name} (general)</option>
-                  {children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : (
-                <option key={parent.id} value={parent.id}>
-                  {parent.name}
-                </option>
-              ),
-            )}
-          </select>
-        </label>
-
         <div className="field-row">
+          <label className="field">
+            <span>Category</span>
+            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">Uncategorised</option>
+              {groups.map(({ parent, children }) =>
+                children.length ? (
+                  <optgroup key={parent.id} label={parent.name}>
+                    <option value={parent.id}>{parent.name} (general)</option>
+                    {children.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  <option key={parent.id} value={parent.id}>
+                    {parent.name}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
           <label className="field">
             <span>Account</span>
             <select value={effectiveAccount} onChange={(e) => setAccountId(e.target.value)} required>
@@ -130,11 +129,12 @@ export default function TransactionForm({
               ))}
             </select>
           </label>
-          <label className="field">
-            <span>When</span>
-            <input type="datetime-local" required value={when} onChange={(e) => setWhen(e.target.value)} />
-          </label>
         </div>
+
+        <label className="field">
+          <span>When</span>
+          <input type="datetime-local" required value={when} onChange={(e) => setWhen(e.target.value)} />
+        </label>
 
         <label className="field">
           <span>{kind === 'expense' ? 'Paid to' : 'From'} (optional)</span>

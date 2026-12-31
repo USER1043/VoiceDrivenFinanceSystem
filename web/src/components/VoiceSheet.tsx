@@ -211,7 +211,7 @@ function ProposalCard({
         </div>
       )}
       {isTxn && (
-        <div className="field-row">
+        <>
           <label className="field">
             <span>Account</span>
             <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -228,7 +228,7 @@ function ProposalCard({
             <span>When</span>
             <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           </label>
-        </div>
+        </>
       )}
       {isReminder && (
         <div className="field-row">
