@@ -72,7 +72,8 @@ a {
 .shell {
   max-width: 40rem;
   margin: 0 auto;
-  padding: 1rem 1rem 7rem;
+  padding: calc(1rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    calc(7rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
 
 .brand {
@@ -283,7 +284,8 @@ button.wide {
   grid-template-columns: repeat(5, 1fr);
   background: var(--bg);
   border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* Needs viewport-fit=cover in index.html; without it iOS reports every inset as 0. */
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .tabbar a {
@@ -301,7 +303,7 @@ button.wide {
 
 .fabs {
   position: fixed;
-  right: max(1rem, calc(50vw - 19rem));
+  right: max(1rem, calc(50vw - 19rem), env(safe-area-inset-right));
   bottom: calc(4.5rem + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
@@ -990,7 +992,7 @@ button.wide {
 /* Sits above the tab bar so the Import button is always in reach on a phone. */
 .import-bar {
   position: sticky;
-  bottom: 4.5rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
   display: flex;
   justify-content: space-between;
   align-items: center;
