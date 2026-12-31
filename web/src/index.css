@@ -147,6 +147,11 @@ select {
   width: 100%;
 }
 
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 input[aria-invalid='true'] {
   border-color: var(--error);
 }
@@ -249,16 +254,40 @@ button.wide {
 .field > select {
   color: var(--fg);
   font-size: 1rem;
+  height: 3rem;
+}
+
+/* iOS gives date fields a fixed native width and centres the text; make them behave like the rest. */
+input[type='date'],
+input[type='datetime-local'] {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+
+input::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
 }
 
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
-.amount-input {
-  font-size: 2rem !important;
+.field-row > :only-child {
+  grid-column: 1 / -1;
+}
+
+.field > .amount-input {
+  height: 4rem;
+  font-size: 2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -343,8 +372,24 @@ button.wide {
   color: var(--fg);
 }
 
+.sheet:focus {
+  outline: none;
+}
+
 .sheet::backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/* On phones the dialog is a bottom sheet: full width, and it covers the floating buttons. */
+@media (max-width: 40rem) {
+  .sheet {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 1rem);
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
 }
 
 .sheet-head {
@@ -354,8 +399,18 @@ button.wide {
   margin-bottom: 0.75rem;
 }
 
+.sheet-head .icon-button {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-right: -0.75rem;
+  padding: 0;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
 .sheet-head h2 {
   margin: 0;
+  font-size: 1.15rem;
 }
 
 /* ---------- Dashboard ---------- */
