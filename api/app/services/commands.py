@@ -24,10 +24,12 @@ from app.models import (
 from app.money import format_inr
 from app.nlu.llm import configured_providers
 from app.nlu.pipeline import understand
+from app.nlu.receipts import read_receipt, receipt_readers
 from app.nlu.resolve import (
     Answerable,
     BudgetProposal,
     LastEntry,
+    NeedsInput,
     ReminderProposal,
     TransactionProposal,
     Understood,
@@ -41,7 +43,7 @@ from app.services import queries as query_service
 from app.services import recurring as recurring_service
 from app.services import transactions as transaction_service
 
-Via = Literal["voice", "text"]
+Via = Literal["voice", "text", "receipt"]
 
 
 @dataclass
@@ -139,6 +141,24 @@ def run_command(
         return CommandResult(status=result.status, message=result.message, parser=parser)
     data = result.payload.model_dump(mode="json")
     return _propose(session, user, settings, vocab, result.tool, data, text, via, parser)
+
+
+def run_receipt(
+    session: Session, user: User, settings: Settings, image: bytes, mime: str
+) -> CommandResult:
+    """Read a receipt photo and propose the entry. Raises ProviderError if no model answers."""
+    vocab = Vocabulary.load(session, user)
+    session.commit()  # don't hold a database connection open while the model looks at the photo
+    result, parser = read_receipt(
+        image, mime, vocab, now_in(user.timezone), receipt_readers(settings)
+    )
+    if isinstance(result, NeedsInput):
+        return CommandResult(status=result.status, message=result.message, parser=parser)
+    assert isinstance(result, Understood)  # receipts only ever become add_transaction
+    data = result.payload.model_dump(mode="json")
+    return _propose(
+        session, user, settings, vocab, result.tool, data, "Receipt photo", "receipt", parser
+    )
 
 
 def _propose(

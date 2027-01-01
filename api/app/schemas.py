@@ -313,6 +313,7 @@ class ConfirmOut(BaseModel):
 class VoiceStatus(BaseModel):
     server_stt: bool
     llm: list[str]
+    receipts: bool  # a vision model is configured, so photos can be read
 
 
 # ---------- Statement import (M5) ----------

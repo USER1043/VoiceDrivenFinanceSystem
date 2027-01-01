@@ -111,12 +111,15 @@ Keys make it better at accents and free-form phrasing:
 
 | Key | Where | What it adds |
 |---|---|---|
-| `GROQ_API_KEY` | console.groq.com → API Keys | Whisper speech-to-text on the server, plus an LLM that understands free-form commands |
-| `GEMINI_API_KEY` | aistudio.google.com → Get API key | Backup LLM if Groq is down or rate-limited |
+| `GROQ_API_KEY` | console.groq.com → API Keys | Whisper speech-to-text on the server, plus an LLM that understands free-form commands, and reads receipt photos |
+| `GEMINI_API_KEY` | aistudio.google.com → Get API key | Backup LLM and receipt reader if Groq is down or rate-limited |
 
 Add them in Render under **Environment**, then redeploy. The voice screen picks up the
 change automatically. If a provider fails, the next one is tried, ending with the rule
 parser, so a broken key never blocks logging.
+
+Receipt photos need one of these keys. If scanning always fails, Groq has probably retired the
+model: set `GROQ_VISION_MODEL` to an image-capable model from console.groq.com/docs/vision.
 
 Check how well a provider understands your phrases (from `api/`, with the key in `.env`):
 

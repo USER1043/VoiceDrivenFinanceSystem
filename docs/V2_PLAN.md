@@ -57,7 +57,8 @@ Voice queries: *"how much did I spend on food this month?"* → spoken answer + 
   CSV/PDF statement → parse UPI narrations (`UPI/DR/<ref>/<merchant>/...`) →
   auto-categorise using aliases + LLM → dedupe against voice-logged entries by
   amount/date/UPI ref → review screen.
-- Receipt photo → transaction (Gemini vision, free tier).
+- **M6 — Receipt photo → transaction:** a photo of a receipt, or a payment screenshot, is read by
+  a vision model (Groq, then Gemini) and goes through the same confirm card.
 - Monthly insights ("food up 30% vs last month").
 
 ## 4. AI and speech: free providers with fallbacks
@@ -69,6 +70,7 @@ implementations. Model names live in config, not code, because free tiers change
 |---|---|---|
 | Speech → text | Groq `whisper-large-v3-turbo` (free tier, ~2,000 req/day) | Browser speech recognition (used automatically when no Groq key is set) |
 | Text → tool call | Groq open models (e.g. `gpt-oss-20b`) with tool calling | Gemini Flash-Lite (free tier) → rule-based parser |
+| Receipt photo → tool call | Groq vision model (`qwen/qwen3.8-27b`) | Gemini Flash-Lite. No offline fallback: without a key the button is hidden |
 | Text → speech | Browser `speechSynthesis` (on-device, free) | — |
 
 Rules:
@@ -82,6 +84,8 @@ Rules:
 - Statement import (M5) may ask the LLM to categorise payees it couldn't place from
   history or aliases; only payee names and category names are sent, never amounts,
   dates or references.
+- Receipts (M6) send the photo itself, so whatever is printed on it. The phone shrinks it and
+  strips its metadata first (location, device); VoxFin never stores it.
 - Gemini's free tier may use prompts to improve products; that is why it is the
   fallback, not the primary.
 - Expected usage ≈ 30 commands/day ≈ 60 API calls/day — far inside all limits.
@@ -115,7 +119,7 @@ PWA (React + Vite + TS)
 | `login_sessions` | token_hash (SHA-256 of the cookie token), user_agent, expires_at |
 | `accounts` | name, kind (`upi`/`cash`/`card`/`bank`), is_default, archived |
 | `categories` | name, kind (`expense`/`income`), parent_id, aliases[], archived |
-| `transactions` | kind, amount_paise, occurred_at, account_id, category_id, merchant, note, source (`voice`/`manual`/`import`), raw_text, external_ref (UPI ref for import dedupe) |
+| `transactions` | kind, amount_paise, occurred_at, account_id, category_id, merchant, note, source (`voice`/`text`/`manual`/`import`/`receipt`), raw_text, external_ref (UPI ref for import dedupe) |
 | `budgets` | category_id, period (`monthly`), amount_paise |
 | `recurring_rules` | name, amount_paise, category_id, account_id, cadence, day_of_month, next_due_on, remind_days_before, active, reminded_for |
 | `push_subscriptions` | endpoint, p256dh, auth (one per device that turned on notifications), last_sent_at |
@@ -168,6 +172,7 @@ GitHub Actions ──nightly──► encrypted pg_dump → artifact (30 days)
 | **M3** ✅ | Queries + budgets | Spending questions answered correctly; budget alerts. |
 | **M4** ✅ | Reminders + polish | Recurring rules, Web Push reminders (triggered by a GitHub Actions schedule), voice undo/edit. |
 | **M5** ✅ | Statement import | UPI/bank statement import with auto-categorisation and dedupe. |
+| **M6** ✅ | Receipt photos | Photo or payment screenshot → confirm card → saved; photo not kept. |
 
 Building M1 before voice is deliberate: the app is useful early, and real
 entries become the eval data for M2.

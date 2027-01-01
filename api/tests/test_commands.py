@@ -17,7 +17,11 @@ def _say(client, text, previous=None):
 
 
 def test_status_without_keys(client, seeded):
-    assert client.get("/api/voice/status").json() == {"server_stt": False, "llm": []}
+    assert client.get("/api/voice/status").json() == {
+        "server_stt": False,
+        "llm": [],
+        "receipts": False,
+    }
 
 
 def test_typed_expense_is_proposed_then_confirmed(client, seeded):

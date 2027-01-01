@@ -72,6 +72,7 @@ class TransactionSource(enum.StrEnum):
     TEXT = "text"
     MANUAL = "manual"
     IMPORT = "import"
+    RECEIPT = "receipt"
 
 
 class BudgetPeriod(enum.StrEnum):

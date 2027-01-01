@@ -98,6 +98,8 @@ def to_paise(amount: str | None) -> int | None:
         value = Decimal(cleaned)
     except InvalidOperation:
         return None
+    if not value.is_finite():  # "NaN" and "Infinity" parse as Decimals
+        return None
     paise = int((value * 100).to_integral_value())
     return paise if 0 < paise <= MAX_AMOUNT_PAISE else None
 

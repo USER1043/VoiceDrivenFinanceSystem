@@ -120,7 +120,7 @@ export interface Transaction {
   category_id: number | null
   merchant: string | null
   note: string | null
-  source: 'voice' | 'text' | 'manual' | 'import'
+  source: 'voice' | 'text' | 'manual' | 'import' | 'receipt'
 }
 
 export type TransactionInput = Omit<Transaction, 'id' | 'source'>
@@ -148,6 +148,7 @@ export interface Summary {
 export interface VoiceStatus {
   server_stt: boolean
   llm: string[]
+  receipts: boolean
 }
 
 export interface TransactionDraft {

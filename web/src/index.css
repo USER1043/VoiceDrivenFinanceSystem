@@ -827,6 +827,14 @@ input::placeholder {
   flex: 1;
 }
 
+.scan {
+  width: 100%;
+}
+
+.scan p {
+  margin: 0.4rem 0 0;
+}
+
 .proposal-message {
   font-size: 1.1rem;
   font-weight: 600;
