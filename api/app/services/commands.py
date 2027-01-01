@@ -257,7 +257,8 @@ def _propose_last_entry(
 
 
 def _open_action(session: Session, user: User, action_id: int) -> PendingAction:
-    action = get_owned(session, PendingAction, action_id, user.id)
+    # Locked, so a double tap on Confirm can't save the same entry twice.
+    action = get_owned(session, PendingAction, action_id, user.id, lock=True)
     if action.status != PendingStatus.PENDING:
         raise Conflict(f"This action was already {action.status.value}")
     if action.expires_at < datetime.now(UTC):

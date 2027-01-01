@@ -30,9 +30,14 @@ class Conflict(DomainError):
 M = TypeVar("M", bound=Base)
 
 
-def get_owned(session: Session, model: type[M], row_id: int, user_id: int) -> M:
-    """Fetch a row belonging to the user, or raise NotFound (never reveal other users' ids)."""
-    row = session.get(model, row_id)
+def get_owned(
+    session: Session, model: type[M], row_id: int, user_id: int, *, lock: bool = False
+) -> M:
+    """Fetch a row belonging to the user, or raise NotFound (never reveal other users' ids).
+
+    With lock, other requests for the same row wait until this transaction ends.
+    """
+    row = session.get(model, row_id, with_for_update=lock or None, populate_existing=lock)
     if row is None or getattr(row, "user_id", None) != user_id:
         raise NotFound(f"{model.__name__} {row_id} not found")
     return row

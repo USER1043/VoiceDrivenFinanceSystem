@@ -39,6 +39,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
+const inFlight = new Map<string, Promise<unknown>>()
+
+/**
+ * A double tap fires twice before the button can disable itself, which would save an entry (or
+ * pay a bill) twice. While a POST is running, an identical one shares its result instead.
+ */
+function postOnce<T>(path: string, body?: unknown): Promise<T> {
+  const key = `${path} ${JSON.stringify(body)}`
+  const running = inFlight.get(key)
+  if (running) return running as Promise<T>
+  const started = request<T>('POST', path, body).finally(() => inFlight.delete(key))
+  inFlight.set(key, started)
+  return started
+}
+
 async function upload<T>(path: string, form: FormData): Promise<T> {
   const response = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', body: form })
   if (!response.ok) {
@@ -56,7 +71,7 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
 export const api = {
   upload,
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T = void>(path: string, body?: unknown) => request<T>('POST', path, body),
+  post: <T = void>(path: string, body?: unknown) => postOnce<T>(path, body),
   put: <T = void>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T = void>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: (path: string) => request<void>('DELETE', path),

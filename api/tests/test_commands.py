@@ -1,11 +1,18 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import create_engine, delete, select, update
+from sqlalchemy.orm import Session
 
-from app.models import Budget, PendingAction, PendingStatus, Transaction
+from app.errors import Conflict
+from app.models import Budget, PendingAction, PendingStatus, Transaction, User
 from app.nlu import stt
 from app.routers import commands as commands_router
+from app.seed import seed
+from app.services import commands as service
+from tests.conftest import TEST_DATABASE_URL, make_settings
 from tests.helpers import account_id, category_id
 
 
@@ -189,3 +196,35 @@ def test_browser_transcribed_commands_are_marked_voice(client, seeded):
     out = client.post("/api/commands", json={"text": "chai 20", "via": "voice"}).json()
     confirmed = client.post(f"/api/pending-actions/{out['action']['id']}/confirm").json()
     assert confirmed["transaction"]["source"] == "voice"
+
+
+def test_simultaneous_confirms_save_once(connection):
+    """A double tap sends two requests at once. Needs real connections, so it cleans up itself."""
+    engine = create_engine(TEST_DATABASE_URL)
+    with Session(engine) as s:
+        seed(s, "race@example.com", "Asia/Kolkata")
+        user = s.scalar(select(User).where(User.email == "race@example.com"))
+        user_id = user.id
+        out = service.run_command(s, user, make_settings(), "chai 20", via="text")
+        action_id = out.action.id
+    barrier = threading.Barrier(4)
+
+    def tap(_):
+        with Session(engine) as s:
+            user = s.get(User, user_id)
+            barrier.wait()
+            try:
+                return service.confirm(s, user, action_id, {}).tool
+            except Conflict:
+                return "conflict"
+
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            assert sorted(pool.map(tap, range(4))) == ["add_transaction"] + ["conflict"] * 3
+        with Session(engine) as s:
+            assert len(s.scalars(select(Transaction).filter_by(user_id=user_id)).all()) == 1
+    finally:
+        with engine.begin() as conn:
+            conn.execute(delete(Transaction).where(Transaction.user_id == user_id))
+            conn.execute(delete(User).where(User.id == user_id))
+        engine.dispose()
