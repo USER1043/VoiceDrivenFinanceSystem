@@ -8,7 +8,7 @@ database afterwards, so the model never sees the numbers.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -277,14 +277,15 @@ class LLMProvider:
     model: str
     timeout: float
     transport: httpx.BaseTransport | None = None  # injected in tests
+    extra: dict[str, Any] = field(default_factory=dict)  # provider-specific request fields
 
-    def _tool_call(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    def tool_call(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                 response = client.post(
                     f"{self.base_url}/chat/completions",
                     headers={"Authorization": f"Bearer {self.api_key}"},
-                    json={"model": self.model, "temperature": 0, **body},
+                    json={"model": self.model, "temperature": 0, **self.extra, **body},
                 )
             response.raise_for_status()
             call = response.json()["choices"][0]["message"]["tool_calls"][0]["function"]
@@ -299,7 +300,7 @@ class LLMProvider:
             raise ProviderError(f"{self.name}: {type(exc).__name__}") from exc
 
     def parse(self, text: str, vocab: Vocabulary, today: date) -> RawCommand:
-        name, args = self._tool_call(
+        name, args = self.tool_call(
             {
                 "messages": [
                     {"role": "system", "content": _system_prompt(vocab, today)},
@@ -350,7 +351,7 @@ class LLMProvider:
             "one pick the best category from this list, or leave it empty if a person's name "
             "or unclear: " + "; ".join(categories) + ". Answer with one item per payee."
         )
-        _, args = self._tool_call(
+        _, args = self.tool_call(
             {
                 "messages": [
                     {"role": "system", "content": prompt},

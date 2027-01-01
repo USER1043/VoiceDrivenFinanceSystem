@@ -15,6 +15,7 @@ import {
 } from '../api'
 import { fromLocalInput, toLocalInput } from '../dates'
 import { formatINR, paiseToInput, parseRupees } from '../money'
+import { shrinkPhoto } from '../photo'
 import { groupedCategories, useAccounts, useCategories } from '../queries'
 import {
   browserRecognitionAvailable,
@@ -248,7 +249,11 @@ function ProposalCard({
           </label>
         </div>
       )}
-      {isTxn && d.merchant && <p className="muted small">At {d.merchant}</p>}
+      {isTxn && (d.merchant || d.note) && (
+        <p className="muted small">
+          {[d.merchant && `At ${d.merchant}`, d.note].filter(Boolean).join(' · ')}
+        </p>
+      )}
       {confirm.isError && <p className="error">{confirm.error.message}</p>}
       <div className="field-row">
         <button type="button" className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
@@ -275,23 +280,28 @@ export default function VoiceSheet({ onClose }: { onClose: () => void }) {
   const [saved, setSaved] = useState<ConfirmOut | null>(null)
   const [error, setError] = useState('')
   const [typed, setTyped] = useState('')
+  const [reading, setReading] = useState(false)
   // When the app asked a follow-up, the next utterance is combined with the earlier one.
   const previous = useRef<string | null>(null)
   const recording = useRef<Recording | null>(null)
   const listening = useRef<Listening | null>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
 
   const serverStt = status.data?.server_stt ?? false
   const canSpeak = status.isSuccess && (serverStt ? recordingAvailable() : browserRecognitionAvailable())
 
-  useEffect(
-    () => () => {
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false // StrictMode runs the clean-up once in development
+    return () => {
+      closed.current = true
       recording.current?.cancel()
       listening.current?.cancel()
-    },
-    [],
-  )
+    }
+  }, [])
 
   function handle(out: CommandOut) {
+    if (closed.current) return // the sheet was closed while waiting; don't start talking now
     setResult(out)
     setPhase('answered')
     if (out.status === 'clarify') {
@@ -329,6 +339,24 @@ export default function VoiceSheet({ onClose }: { onClose: () => void }) {
       handle(await api.upload<CommandOut>('/voice', form))
     } catch (e) {
       fail((e as Error).message)
+    }
+  }
+
+  async function sendPhoto(file: File) {
+    setError('')
+    setInterim('')
+    setResult(null)
+    previous.current = null
+    setReading(true)
+    setPhase('thinking')
+    try {
+      const form = new FormData()
+      form.append('photo', await shrinkPhoto(file), 'receipt.jpg')
+      handle(await api.upload<CommandOut>('/receipts', form))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      setReading(false)
     }
   }
 
@@ -415,7 +443,7 @@ export default function VoiceSheet({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             {interim && <p className="transcript">“{interim}”</p>}
-            {phase === 'thinking' && <p className="muted">Understanding…</p>}
+            {phase === 'thinking' && <p className="muted">{reading ? 'Reading the photo…' : 'Understanding…'}</p>}
             {phase === 'answered' && result?.status === 'answer' && (
               <AnswerCard message={result.message} items={result.answer?.items ?? []} />
             )}
@@ -488,6 +516,26 @@ export default function VoiceSheet({ onClose }: { onClose: () => void }) {
                   Send
                 </button>
               </form>
+            )}
+            {status.data?.receipts && phase !== 'listening' && phase !== 'thinking' && (
+              <div className="scan">
+                {/* No `capture`, so phones offer both the camera and saved screenshots. */}
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = '' // so the same photo can be picked again
+                    if (file) void sendPhoto(file)
+                  }}
+                />
+                <button type="button" className="secondary wide" onClick={() => photoInput.current?.click()}>
+                  📷 Scan a receipt or payment screenshot
+                </button>
+                <p className="muted small">The photo is sent to an AI service to be read. VoxFin doesn’t keep it.</p>
+              </div>
             )}
           </>
         )}

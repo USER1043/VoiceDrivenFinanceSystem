@@ -7,7 +7,8 @@ from app.auth import CurrentUser, RateLimiter, too_many
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import User
-from app.nlu.llm import configured_providers
+from app.nlu.llm import ProviderError, configured_providers
+from app.nlu.receipts import MAX_IMAGE_BYTES, image_type, receipt_readers
 from app.nlu.stt import MAX_AUDIO_BYTES, TranscriptionError, transcriber_from_settings
 from app.nlu.vocab import Vocabulary
 from app.routers.transactions import to_out
@@ -81,6 +82,7 @@ def voice_status(user: CurrentUser, settings: Config) -> VoiceStatus:
     return VoiceStatus(
         server_stt=transcriber_from_settings(settings) is not None,
         llm=[p.name for p in configured_providers(settings)],
+        receipts=bool(receipt_readers(settings)),
     )
 
 
@@ -125,6 +127,31 @@ def voice_command(
         )
     text = _combine(transcript[:500], previous)
     return _out(service.run_command(session, user, settings, text, via="voice"), transcript)
+
+
+@router.post("/receipts", response_model=CommandOut)
+def receipt(
+    user: CurrentUser, session: DB, settings: Config, photo: Annotated[UploadFile, File()]
+) -> CommandOut:
+    """Read a receipt or payment screenshot and propose the entry. The photo is not kept."""
+    _check_quota(user, settings)
+    if not receipt_readers(settings):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Receipt reading is off")
+    data = photo.file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "That photo is over 4 MB")
+    mime = image_type(data)
+    if mime is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Use a JPEG, PNG or WebP picture"
+        )
+    try:
+        return _out(service.run_receipt(session, user, settings, data, mime), "")
+    except ProviderError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "Couldn't read the photo right now. Try again, or add it by hand.",
+        ) from exc
 
 
 @router.post("/pending-actions/{action_id}/confirm", response_model=ConfirmOut)

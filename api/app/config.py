@@ -44,7 +44,10 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     gemini_llm_model: str = "gemini-flash-lite-latest"
+    # Reads receipt photos; must accept images. Gemini's model above already does.
+    groq_vision_model: str = "qwen/qwen3.8-27b"
     ai_timeout_seconds: float = 8.0
+    receipt_timeout_seconds: float = 25.0
     pending_action_minutes: int = 10
 
     # ---------- Reminders (M4) ----------

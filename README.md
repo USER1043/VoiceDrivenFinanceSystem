@@ -3,13 +3,14 @@
 A voice-first personal finance tracker: say *"paid 180 for auto"*, confirm the card, done.
 Built for real daily use by you and a few friends (INR, UPI-first), on free infrastructure.
 
-> **Status: V2, milestone M5 (statement import), the last planned milestone:** say “paid 180 for auto” and confirm, ask
+> **Status: V2, milestone M6 (receipt photos):** say “paid 180 for auto” and confirm, ask
 > “how much did I spend on food this month?”, fix mistakes with “actually it was 200” or
 > “undo that”, and track bills (“remind me to pay rent 15000 on the 5th every month”) with
 > phone notifications before they're due. Works with no API keys (browser speech + rule
 > parser); a free Groq key upgrades it to Whisper + an LLM. Import a bank statement (CSV,
 > Excel or PDF) to fill in UPI payments you didn't log: payees are read from UPI narrations,
 > categorised from your history, and matched to entries you already logged so nothing counts twice.
+> With a Groq or Gemini key, a photo of a receipt or a payment screenshot fills in an entry too.
 >
 > See [`docs/V2_PLAN.md`](docs/V2_PLAN.md) for the
 > full plan and milestones. The original hackathon code is archived at the `v1-hackathon` tag.
