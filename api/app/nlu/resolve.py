@@ -93,12 +93,13 @@ Resolution = Understood | Answerable | LastEntry | NeedsInput
 def to_paise(amount: str | None) -> int | None:
     if amount is None:
         return None
-    cleaned = re.sub(r"[₹,\s]|rs\.?|inr", "", str(amount).lower())
+    cleaned = re.sub(r"[₹,\s]|rs\.?|inr|/-$", "", str(amount).strip().lower())
     try:
         value = Decimal(cleaned)
     except InvalidOperation:
         return None
-    if not value.is_finite():  # "NaN" and "Infinity" parse as Decimals
+    # Before multiplying: "NaN" and "1e999999" also parse as Decimals.
+    if not value.is_finite() or not 0 < value <= MAX_AMOUNT_PAISE:
         return None
     paise = int((value * 100).to_integral_value())
     return paise if 0 < paise <= MAX_AMOUNT_PAISE else None

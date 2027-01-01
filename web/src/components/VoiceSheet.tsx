@@ -290,15 +290,18 @@ export default function VoiceSheet({ onClose }: { onClose: () => void }) {
   const serverStt = status.data?.server_stt ?? false
   const canSpeak = status.isSuccess && (serverStt ? recordingAvailable() : browserRecognitionAvailable())
 
-  useEffect(
-    () => () => {
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false // StrictMode runs the clean-up once in development
+    return () => {
+      closed.current = true
       recording.current?.cancel()
       listening.current?.cancel()
-    },
-    [],
-  )
+    }
+  }, [])
 
   function handle(out: CommandOut) {
+    if (closed.current) return // the sheet was closed while waiting; don't start talking now
     setResult(out)
     setPhase('answered')
     if (out.status === 'clarify') {

@@ -8,6 +8,7 @@ dropped: it is never stored or logged.
 
 import base64
 import logging
+import re
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
@@ -16,7 +17,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.models import CategoryKind
-from app.nlu.llm import LLMProvider, ProviderError, blank, provider_from_settings
+from app.nlu.llm import LLMProvider, ProviderError, provider_from_settings
 from app.nlu.raw import RawCommand
 from app.nlu.resolve import NeedsInput, Resolution, resolve, to_paise
 from app.nlu.vocab import Vocabulary
@@ -110,28 +111,55 @@ def _ask(
     return args
 
 
+_PLACEHOLDERS = {"", "-", "n/a", "na", "nil", "none", "null", "unknown", "empty", "not shown"}
+
+
+def _text(value: object) -> str | None:
+    """The value as one clean line. Models write "N/A" for blank, and Postgres rejects NULs."""
+    text = "" if value is None else str(value)
+    text = "".join(c for c in text if c.isprintable() or c.isspace())
+    text = " ".join(text.split())
+    return None if text.lower() in _PLACEHOLDERS else text
+
+
+def _iso_date(text: str | None) -> str | None:
+    """Receipts print 05/01/27 (day first), and the model sometimes copies that as it is."""
+    if text and (m := re.match(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b", text)):
+        year = m[3] if len(m[3]) == 4 else f"20{m[3]}"
+        return f"{year}-{int(m[2]):02}-{int(m[1]):02}"
+    return text
+
+
+def _foreign(currency: str | None) -> bool:
+    code = (currency or "INR").upper()
+    return any(sign in code for sign in "$€£¥") or (
+        re.fullmatch(r"[A-Z]{3}", code) is not None and code != "INR"
+    )
+
+
 def _resolve(args: dict[str, Any], vocab: Vocabulary, now: datetime) -> Resolution:
-    if args.get("readable") is False or to_paise(blank(args.get("amount"))) is None:
+    amount = _text(args.get("amount"))
+    if str(args.get("readable")).lower() == "false" or to_paise(amount) is None:
         return NeedsInput(
             status="unsupported",
             message="I couldn't read a total on that. Try a closer, sharper photo, or type it.",
         )
-    currency = (blank(args.get("currency")) or "INR").upper()
-    if currency not in ("INR", "RS", "RS.", "₹"):
+    currency = _text(args.get("currency"))
+    if _foreign(currency):
         return NeedsInput(
             status="unsupported",
-            message=f"That looks like {currency[:10]}. VoxFin only tracks rupees, so type the "
+            message=f"That looks like {str(currency)[:10]}. VoxFin only tracks rupees, so type the "
             "rupee amount instead.",
         )
     raw = RawCommand(
         tool="add_transaction",
-        amount=blank(args.get("amount")),
+        amount=amount,
         kind="income" if args.get("kind") == "income" else "expense",
-        category=blank(args.get("category")),
-        account=blank(args.get("account")),
-        merchant=blank(args.get("merchant")),
-        date=blank(args.get("date")),
-        note=(blank(args.get("items")) or "")[:200] or None,
+        category=_text(args.get("category")),
+        account=_text(args.get("account")),
+        merchant=_text(args.get("merchant")),
+        date=_iso_date(_text(args.get("date"))),
+        note=(_text(args.get("items")) or "")[:200] or None,
     )
     return resolve(raw, vocab, now)
 

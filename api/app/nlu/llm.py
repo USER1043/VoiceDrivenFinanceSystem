@@ -203,7 +203,7 @@ def _system_prompt(vocab: Vocabulary, today: date) -> str:
     )
 
 
-def blank(value: object) -> str | None:
+def _blank(value: object) -> str | None:
     text = str(value).strip() if value is not None else ""
     return text or None
 
@@ -212,18 +212,18 @@ def to_raw(name: str, args: dict[str, Any]) -> RawCommand:
     if name == "add_transaction":
         return RawCommand(
             tool="add_transaction",
-            amount=blank(args.get("amount")),
+            amount=_blank(args.get("amount")),
             kind="income" if args.get("kind") == "income" else "expense",
-            category=blank(args.get("category")),
-            account=blank(args.get("account")),
-            merchant=blank(args.get("merchant")),
-            date=blank(args.get("date")),
+            category=_blank(args.get("category")),
+            account=_blank(args.get("account")),
+            merchant=_blank(args.get("merchant")),
+            date=_blank(args.get("date")),
         )
     if name == "set_budget":
         return RawCommand(
             tool="set_budget",
-            category=blank(args.get("category")),
-            amount=blank(args.get("amount")),
+            category=_blank(args.get("category")),
+            amount=_blank(args.get("amount")),
         )
     if name == "query_spending":
         metric = args.get("metric")
@@ -231,35 +231,35 @@ def to_raw(name: str, args: dict[str, Any]) -> RawCommand:
             tool="query_spending",
             metric=metric if metric in ("top_categories", "top_merchants", "budget") else "total",
             kind="income" if args.get("kind") == "income" else "expense",
-            category=blank(args.get("category")),
-            merchant=blank(args.get("merchant")),
-            account=blank(args.get("account")),
-            period=blank(args.get("period")),
+            category=_blank(args.get("category")),
+            merchant=_blank(args.get("merchant")),
+            account=_blank(args.get("account")),
+            period=_blank(args.get("period")),
         )
     if name == "create_reminder":
         cadence = args.get("cadence")
         return RawCommand(
             tool="create_reminder",
-            name=blank(args.get("name")),
-            amount=blank(args.get("amount")),
-            category=blank(args.get("category")),
-            account=blank(args.get("account")),
+            name=_blank(args.get("name")),
+            amount=_blank(args.get("amount")),
+            category=_blank(args.get("category")),
+            account=_blank(args.get("account")),
             cadence=cadence if cadence in ("weekly", "yearly") else "monthly",
-            date=blank(args.get("due_date")),
+            date=_blank(args.get("due_date")),
         )
     if name == "undo_last":
         return RawCommand(tool="undo_last")
     if name == "edit_last":
         return RawCommand(
             tool="edit_last",
-            amount=blank(args.get("amount")),
-            category=blank(args.get("category")),
-            account=blank(args.get("account")),
-            merchant=blank(args.get("merchant")),
-            date=blank(args.get("date")),
+            amount=_blank(args.get("amount")),
+            category=_blank(args.get("category")),
+            account=_blank(args.get("account")),
+            merchant=_blank(args.get("merchant")),
+            date=_blank(args.get("date")),
         )
     if name == "clarify":
-        return RawCommand(tool="clarify", question=blank(args.get("question")))
+        return RawCommand(tool="clarify", question=_blank(args.get("question")))
     if name == "unsupported":
         return RawCommand(
             tool="unsupported",

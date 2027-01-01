@@ -1,11 +1,15 @@
 // Shrinks a photo before upload: quicker on mobile data, and re-encoding as JPEG also converts
 // iPhone HEIC pictures and drops the location stored inside them.
 
-const MAX_SIDE = 2000
+const MAX_PIXELS = 3_000_000
+const MAX_SIDE = 4000
 
-/** The size to draw at: unchanged if it fits, otherwise scaled so the long side is `max`. */
-export function fitWithin(width: number, height: number, max = MAX_SIDE) {
-  const scale = Math.min(1, max / Math.max(width, height))
+/**
+ * The size to draw at. Limited by area rather than by the long side, because a long, narrow
+ * receipt squeezed to a fixed height would be too thin to read.
+ */
+export function fitWithin(width: number, height: number) {
+  const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (width * height)), MAX_SIDE / Math.max(width, height))
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 }
 
